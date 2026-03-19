@@ -1,0 +1,5 @@
+{
+  "name": "Newman S Terminal",
+  "description": "A high-fidelity industrial automata terminal simulation with integrated cognitive task execution via Gemini AI.",
+  "requestFramePermissions": []
+}
