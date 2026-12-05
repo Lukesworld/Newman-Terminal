@@ -14,7 +14,7 @@ Tests used a disposable public BookwormPup64 10.0.11 ISO and an empty guest disk
 
 - ISO SHA-256 matched `3c30936bf1090cb8b006838ac91f6c57d32ff4743abf24d01e138ff815efc147`.
 - QEMU 7.2 selected TCG on a runner without `/dev/kvm`. QMP reported exactly `4294967296` bytes and two vCPUs. The guest reached its 1280×800 graphical Quick Setup desktop.
-- A direct SIGTERM to QEMU returned QEMU exit code 0. The supervisor recorded the exit as unclean because no guest poweroff was observed, retained the marker, and ran its QCOW2 check on the next start.
+- A direct SIGTERM to QEMU returned QEMU exit code 0. The supervisor recorded the exit as unclean because no guest poweroff was observed, retained the marker, and ran its QCOW2 check on the next start. A separate synthetic Q35 guest issued an ACPI poweroff. The supervisor observed it, exited successfully and cleared the unclean marker.
 - Cloudflared 2026.10.7 accepted the generated ingress configuration and matched an alternate hostname to HTTP 404. This checks rule syntax and routing without a live tunnel.
 - The recovery drill wrote a known 4 KiB pattern to a sparse QCOW2, created a restic snapshot, restored and verified it, compared the entire QCOW2 byte-for-byte, and checked that a second restore refused to overwrite the copy.
 - Guacamole denied incorrect credentials and sent guest display frames over the authenticated WebSocket. Five local runs at a requested viewport of 390×844 measured 35–195 ms to the first frame, with an 81 ms median. This includes the loopback relay used to reach the private container and excludes Cloudflare, internet latency and the login request.
