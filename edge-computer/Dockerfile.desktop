@@ -1,0 +1,28 @@
+FROM alpine:3.23 AS artifacts
+RUN --mount=type=secret,id=build_ca,target=/run/secrets/build_ca \
+    if [ -s /run/secrets/build_ca ]; then cat /etc/ssl/certs/ca-certificates.crt /run/secrets/build_ca > /etc/apk/ca.pem; fi \
+    && apk add --no-cache curl
+WORKDIR /tmp/downloads
+RUN if [ -f /etc/apk/ca.pem ]; then export CURL_CA_BUNDLE=/etc/apk/ca.pem; fi \
+    && curl -fsSLO https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.124/bin/apache-tomcat-9.0.124.tar.gz \
+    && echo '925e4fefe25b2ecccd032acd0b4cb1b506455037ed0f8b0e51824bed839c5e92bf5e58982b990d2fdcbc790bcda1a533db7faffb325f8a7baee939fc8ae871c1  apache-tomcat-9.0.124.tar.gz' | sha512sum -c - \
+    && mkdir /tomcat \
+    && tar -xzf apache-tomcat-9.0.124.tar.gz --strip-components=1 -C /tomcat \
+    && rm -rf /tomcat/webapps/* \
+    && sed -i 's/<Server port="8005"/<Server port="-1"/' /tomcat/conf/server.xml \
+    && curl -fsSLo /tmp/downloads/guacamole.war https://archive.apache.org/dist/guacamole/1.6.0/binary/guacamole-1.6.0.war \
+    && echo 'b41ceb1e2df010b54db563e0b00edb8d5fe9f073c6168462e4c978df0fc6e716  /tmp/downloads/guacamole.war' | sha256sum -c - \
+    && unzip -q /tmp/downloads/guacamole.war -d /tomcat/webapps/guacamole
+
+FROM alpine:3.23
+RUN --mount=type=secret,id=build_ca,target=/run/secrets/build_ca \
+    if [ -s /run/secrets/build_ca ]; then cat /etc/ssl/certs/ca-certificates.crt /run/secrets/build_ca > /etc/apk/ca.pem; fi \
+    && apk add --no-cache openjdk17-jre-headless && rm -f /etc/apk/ca.pem
+COPY --from=artifacts /tomcat /opt/tomcat
+COPY --chmod=0444 guacamole.properties /config/guacamole.properties
+RUN mkdir -p /opt/tomcat/conf/Catalina/localhost \
+    && chmod -R a+rX /opt/tomcat \
+    && chmod 0755 /config \
+    && chmod 1777 /opt/tomcat/logs /opt/tomcat/temp /opt/tomcat/work
+ENV GUACAMOLE_HOME=/config JAVA_OPTS="-Xms32m -Xmx256m -Djava.awt.headless=true"
+CMD ["/opt/tomcat/bin/catalina.sh", "run"]

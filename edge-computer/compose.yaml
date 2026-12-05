@@ -1,0 +1,108 @@
+name: newman-edge
+services:
+  vm:
+    build: .
+    user: "${EDGE_UID:?Set EDGE_UID}:${EDGE_GID:?Set EDGE_GID}"
+    environment:
+      EDGE_ACCEL: ${EDGE_ACCEL:-auto}
+    volumes:
+      - type: bind
+        source: ${EDGE_STATE:?Set EDGE_STATE}
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EDGE_MEDIA:?Set EDGE_MEDIA}
+        target: /media
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [backend]
+    stop_grace_period: 120s
+    healthcheck:
+      test: ["CMD", "python3", "/usr/local/bin/newman-vm", "health"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+  guacd:
+    image: guacamole/guacd:1.6.0
+    network_mode: service:vm
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      vm:
+        condition: service_healthy
+        restart: true
+  desktop:
+    build:
+      context: .
+      dockerfile: Dockerfile.desktop
+    user: "${EDGE_UID:?Set EDGE_UID}:${EDGE_GID:?Set EDGE_GID}"
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/guacamole/"]
+      interval: 5s
+      timeout: 4s
+      retries: 8
+      start_period: 20s
+    volumes:
+      - type: bind
+        source: ${EDGE_PRIVATE:?Set EDGE_PRIVATE}/user-mapping.xml
+        target: /config/user-mapping.xml
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [backend, tunnel]
+    depends_on:
+      guacd:
+        condition: service_healthy
+  tunnel:
+    profiles: [remote]
+    image: cloudflare/cloudflared:2026.10.7
+    command: ["tunnel", "--no-autoupdate", "--config", "/private/cloudflared.yml", "run"]
+    user: "${EDGE_UID:?Set EDGE_UID}:${EDGE_GID:?Set EDGE_GID}"
+    volumes:
+      - type: bind
+        source: ${EDGE_PRIVATE:?Set EDGE_PRIVATE}/cloudflared.yml
+        target: /private/cloudflared.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EDGE_PRIVATE:?Set EDGE_PRIVATE}/tunnel.json
+        target: /private/tunnel.json
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [tunnel]
+    depends_on:
+      desktop:
+        condition: service_healthy
+    restart: "on-failure:3"
+  maintenance:
+    profiles: [maintenance]
+    build: .
+    user: "${EDGE_UID:?Set EDGE_UID}:${EDGE_GID:?Set EDGE_GID}"
+    env_file:
+      - path: ${EDGE_PRIVATE:?Set EDGE_PRIVATE}/restic.env
+        required: false
+    environment:
+      RESTIC_PASSWORD_FILE: /run/restic-password
+      RESTIC_CACHE_DIR: /tmp/restic-cache
+    volumes:
+      - type: bind
+        source: ${EDGE_STATE:?Set EDGE_STATE}
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EDGE_PRIVATE:?Set EDGE_PRIVATE}/restic-password
+        target: /run/restic-password
+        read_only: true
+        bind:
+          create_host_path: false
+networks:
+  backend:
+    internal: true
+  tunnel: {}

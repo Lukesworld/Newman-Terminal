@@ -1,0 +1,6 @@
+services:
+  vm:
+    devices:
+      - /dev/kvm:/dev/kvm
+    group_add:
+      - "${EDGE_KVM_GID:?Set EDGE_KVM_GID}"
