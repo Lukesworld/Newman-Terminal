@@ -1,0 +1,19 @@
+services:
+  vm:
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/newman-egress"]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    environment:
+      EDGE_UID: ${EDGE_UID:?Set EDGE_UID}
+      EDGE_GID: ${EDGE_GID:?Set EDGE_GID}
+      EDGE_INTERNET: "1"
+    networks: [backend, guest-egress]
+    volumes:
+      - ./public-resolv.conf:/etc/resolv.conf:ro
+    healthcheck:
+      test: ["CMD", "setpriv", "--reuid", "${EDGE_UID}", "--regid", "${EDGE_GID}", "--clear-groups", "python3", "/usr/local/bin/newman-vm", "health"]
+  guacd:
+    user: "65534:65534"
+networks:
+  guest-egress: {}

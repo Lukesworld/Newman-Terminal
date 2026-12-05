@@ -1,0 +1,18 @@
+{
+  "name": "Newman Edge Computer",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/python:1": {"version": "3.12", "installTools": false}
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "postCreateCommand": "sudo install -d -m 700 -o $(id -u) -g $(id -g) /workspaces/.newman-edge",
+  "remoteUser": "vscode"
+}

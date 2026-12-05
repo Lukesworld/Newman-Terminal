@@ -1,78 +1,64 @@
 # Newman Edge Computer
 
-This isolated stack runs BookwormPup64 in QEMU with **4 GiB RAM, two vCPUs and a 16 GiB sparse QCOW2 disk** for new guests. Apache Guacamole provides the Android browser console. Cloudflared connects to a named Cloudflare Tunnel over outbound HTTP/2. Compose publishes no ports. The VM's VNC socket listens on loopback inside the namespace it shares with guacd. QEMU's restricted guest NIC blocks access to the host and external networks.
+Run BookwormPup64 on GitHub Codespaces with **4 GiB RAM**, two vCPUs, a private Apache Guacamole desktop, and an outbound named Cloudflare Tunnel. The stack publishes no host ports. QEMU and guacd share a private VNC listener. The Cloudflare connector validates the Access application JWT, and Guacamole independently requires its generated origin password.
 
-## Prepare a Codespace
+## Start from a Codespace
 
-Use an x86-64 Codespace with at least 8 GiB host RAM, Docker Engine and Docker Compose v2.30 or newer. Use the Codespace during active development. Expect idle stops and eventual deletion. Check the machine's allowance and available disk space before starting. If the build network intercepts TLS, supply its trusted CA as the optional BuildKit secret `build_ca` when building `Dockerfile.desktop`. The image verifies the Apache release checksums.
+Open the `edge-computer/development` branch in an existing or operator-authorized x86-64 Codespace. Select the **Newman Edge Computer** devcontainer configuration for Docker and Python tooling, or use an existing Codespace with Docker Compose 2.30+, Python 3.11+, curl, and an 8 GiB or larger machine. Export the stopped original disk to durable storage before rebuilding an existing Codespace, especially if it lives outside `/workspaces`. Keep the Codespace within its quota and active development lifecycle.
 
-From this directory, set these in your terminal. Keep the paths and private files outside the checkout.
+Provide these settings once, preferably as Codespaces secrets. Restart the Codespace after adding secrets so they are injected.
 
-```sh
-export EDGE_UID=$(id -u) EDGE_GID=$(id -g)
-export EDGE_STATE="$HOME/newman-edge/state"
-export EDGE_MEDIA="$HOME/newman-edge/media"
-export EDGE_PRIVATE="$HOME/newman-edge/private"
-install -d -m 700 "$EDGE_STATE" "$EDGE_MEDIA" "$EDGE_PRIVATE"
-```
+| Setting | Value |
+| --- | --- |
+| `NEWMAN_HOSTNAME` | DNS hostname routed to a locally managed named Cloudflare Tunnel |
+| `NEWMAN_ACCESS_TEAM` | Access team slug, without `.cloudflareaccess.com` |
+| `NEWMAN_ACCESS_AUD` | Audience tag of the Access self-hosted application for that hostname |
+| `NEWMAN_TUNNEL_CREDENTIALS` | Raw JSON from the named tunnel's scoped credential file |
 
-For an existing guest, obtain a copy of its **stopped** standalone QCOW2 disk and place it at `$EDGE_STATE/guest.qcow2`. Use a fresh state directory for the copy. Preserve the original and attach the same boot media the guest used previously, if any. The runner refuses QCOW2 backing files and external data files.
+Create the Access policy for the intended identities, enable MFA at the identity provider, and avoid bypass policies. Use the tunnel-specific JSON rather than an account certificate. Cloudflared needs outbound TCP 7844, HTTPS and DNS. The installer checks connector registration and requires the public URL to redirect an anonymous request to the configured team's Access sign-in page. If the public check fails, it stops the connector.
 
-For a new guest, download [BookwormPup64 10.0.11](https://distro.ibiblio.org/puppylinux/puppy-bookwormpup/BookwormPup64/10.0.11/) to `$EDGE_MEDIA/boot.iso` and verify its SHA-256 against the release checksum. Then run:
-
-```sh
-docker compose build vm maintenance
-docker compose run --rm --no-deps vm init
-```
-
-On first boot, use Puppy's partition and installation tools to install to the guest disk or create a save folder on it. An empty disk does not retain a live desktop's changes. Keep the ISO attached for a live installation with a save folder. For a bootable disk installation, stop the VM, remove the ISO from the media directory, and restart.
-
-## Configure access and start
-
-Create or reuse a **locally managed named Tunnel** and a Cloudflare Access self-hosted application for its exact hostname. Allow only intended users, require your identity provider's MFA, and avoid Access bypass policies. Route the hostname to the tunnel with Cloudflare DNS. Supply the tunnel-specific JSON credential as `$EDGE_PRIVATE/tunnel.json` with mode 0600. The account-wide Cloudflare certificate is needed only when administering the tunnel and should stay off the compute host.
+Start from the repository root with one command. The optional first-run argument selects the disk:
 
 ```sh
-python3 configure.py "$EDGE_PRIVATE" DESKTOP_HOSTNAME TEAM_SLUG APP_AUD TUNNEL_UUID
-docker compose --profile remote up -d --build --wait --wait-timeout 120
-docker compose --profile remote ps
+# Copy the original, stopped standalone disk into managed storage on the first run.
+python3 edge-computer/start.py --import /workspaces/path/to/stopped-guest.qcow2
 ```
 
-Open `https://DESKTOP_HOSTNAME/guacamole/`. After Cloudflare Access, sign in as `newman` with the generated password in the private `user-mapping.xml`. Save it in your password manager. Guacamole provides independent authentication if desktop traffic reaches the container from the host. Cloudflared verifies the Access JWT and application audience before proxying the request. The generated ingress matches one hostname and returns 404 for others. Keep GitHub port forwarding disabled for this stack.
+The source is mounted read-only. The importer copies its active QCOW2 view and validates it before publishing the new working disk. Source snapshots and the original disk stay in the source. Add `--reference-iso` if the source uses Puppy's BookwormPup64 10.0.11 live ISO and a save folder. For a new guest only, use `--fresh` to download and verify the reference ISO and create a 16 GiB sparse QCOW2. A new live guest needs a save folder or disk installation to persist desktop changes. Attached media boots first on every guest reboot. Remove it while stopped if you have installed Puppy on the disk and want the disk to boot directly.
 
-On Android, swipe right from the left edge to open Guacamole's menu. From there, select touchscreen or touchpad mode, open the keyboard or enter text, and use the clipboard panel when browser clipboard permissions are unavailable. For QEMU console clipboard integration, Puppy's X session needs a running SPICE guest agent and daemon. Test both directions in a guest text editor. Guacamole's clipboard panel alone does not establish that the guest bridge works.
+After the first install, run `python3 edge-computer/start.py` to start the existing disk. The installer prints the desktop URL and where to read the generated password. Keep the `newman` password in your password manager. The default Codespaces state directory is `/workspaces/.newman-edge`, outside the Git checkout and retained across rebuilds. A deleted Codespace still requires an off-host backup. Existing installs can point `NEWMAN_HOME` at an operator-owned state directory with the same `state`, `media`, and `private` layout. Keep configuration and credentials outside the checkout.
 
-The base Compose file uses TCG when KVM is unavailable. If the host exposes `/dev/kvm`, run with both files and set the device group, using the same file list for subsequent commands:
+## Android and guest internet
 
-```sh
-export EDGE_KVM_GID=$(stat -c '%g' /dev/kvm)
-docker compose -f compose.yaml -f compose.kvm.yaml --profile remote up -d --wait
-```
+After Cloudflare sign-in, use the independent Guacamole login. On Android, swipe right from the left edge for the touchscreen or touchpad control, keyboard and clipboard. For guest clipboard integration, Puppy needs the SPICE agent and daemon in the X session. Verify both directions in a guest text editor.
 
-The VM verifies that it can open the device and query the KVM API before selecting it. Check `$EDGE_STATE/lifecycle.log` to see which accelerator ran.
+Guest IPv4 internet access is enabled by default when using the installer. The VM's private network namespace blocks private, local, link-local, reserved and cloud metadata destinations before launching QEMU as the regular user with no capabilities. QEMU uses public DNS resolvers, and only guacd's separate UID can open the VNC and guacd loopback ports. Guest TCP and UDP to public IPv4 addresses are allowed. Private network services and IPv6 are outside this mode. For an isolated diagnostic boot, add `--restricted` to the startup command. A kernel unable to install the firewall fails closed.
+
+The base Compose configuration defaults to TCG on Codespaces. The optional `compose.kvm.yaml` supports an accessible Linux KVM device for manual deployments. The internet configuration intentionally clears supplemental groups and capabilities. The Codespace installer uses TCG.
 
 ## Stop, recover and back up
 
-Save work and shut down from Puppy when possible. Then run `docker compose --profile remote stop`. On SIGTERM the supervisor requests guest ACPI shutdown and allows 85 seconds before escalating. It records the result and keeps an unclean marker after a forced exit. The next boot checks QCOW2 metadata and stops if the check fails. Reconnect or explicitly restart the stack after diagnosing a failure.
+Save work in Puppy and run `python3 edge-computer/start.py --stop`. This stops the connector and requests an ACPI shutdown. Save a new live session in Puppy before stopping, since its save prompt may require interaction. Run `python3 edge-computer/start.py --status` to see the local service state.
 
-`lifecycle.log` and `qemu.log` persist beside the disk. To investigate a stop, compare their UTC timestamps with `docker compose --profile remote logs --timestamps`, `docker inspect` exit status and OOM state, Docker events and the Codespaces lifecycle. A signal or exit code alone cannot identify the sender. Back up before attempting filesystem repair. Rotate the disk-side logs while the VM is stopped if they grow.
+Unexpected QEMU exits and QMP stalls can trigger up to three retries after 2, 5, and 10 seconds within the same container. Each retry checks the unclean disk under the original exclusive lock. An intentional guest poweroff or host stop suppresses retries. If recovery exhausts its budget or the disk check fails, inspect the persistent `lifecycle.log` and `qemu.log` before starting again. Codespaces suspension and deletion remain governed by GitHub.
 
-Use a separate restic repository for encrypted recovery outside Codespaces. For example, use an existing private S3-compatible bucket and bucket-scoped credentials. Set `RESTIC_REPOSITORY` and the storage provider's environment variables in `$EDGE_PRIVATE/restic.env` with mode 0600. Keep the independent encryption password in `$EDGE_PRIVATE/restic-password` with mode 0600 and in an off-host password manager. Initialize the repository once and back up after each session where guest data changes.
+For an independent recovery point, use restic with a private off-host repository. Save provider settings and `RESTIC_REPOSITORY` in `private/restic.env`, and put a separate encryption password in `private/restic-password`. Protect both with mode 0600 and keep the password off-host. For an existing private S3-compatible bucket, use scoped bucket credentials. With the guest stopped, run these from `edge-computer`:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint restic maintenance init
-docker compose --profile remote stop
+export EDGE_UID=$(id -u) EDGE_GID=$(id -g)
+export EDGE_STATE=/workspaces/.newman-edge/state
+export EDGE_MEDIA=/workspaces/.newman-edge/media
+export EDGE_PRIVATE=/workspaces/.newman-edge/private
+docker compose run --rm --no-deps --entrypoint restic maintenance init  # One time
 docker compose run --rm --no-deps maintenance backup
 docker compose run --rm --no-deps --entrypoint restic maintenance snapshots --tag newman-edge
 ```
 
-The backup takes an exclusive disk lock and validates the QCOW2 before upload. The running disk lives in `EDGE_STATE`. The most recent successful off-host backup is the recovery point if the Codespace is lost. Account for disk growth, snapshot retention, upload operations and provider costs. Move the public boot ISO separately or download it again. Keep tunnel credentials and private configuration in your secret store.
-
-Restore to a **new** empty directory. The command verifies the restored contents and QCOW2 before making it available, and refuses to overwrite an existing disk. After a successful restore, stop the original guest before starting the restored copy.
+Restore a specific snapshot into an empty working directory. The installer can then start the restored disk with that directory set as `EDGE_STATE`. Keep the previous disk and stop its VM before booting the restored copy.
 
 ```sh
-export RECOVERY_STATE="$HOME/newman-edge/recovery"
-install -d -m 700 "$RECOVERY_STATE"
-EDGE_STATE="$RECOVERY_STATE" docker compose run --rm --no-deps maintenance restore SNAPSHOT_ID
+install -d -m 700 /workspaces/.newman-edge/recovery
+EDGE_STATE=/workspaces/.newman-edge/recovery docker compose run --rm --no-deps maintenance restore SNAPSHOT_ID
 ```
 
-Run periodic restore drills on a separate state directory and boot the restored image. Check that files created before the backup open successfully. Run `restic check --read-data` against the encrypted repository when bandwidth and storage policy permit.
+See [test evidence](EVIDENCE.md) for local measurements and the remaining hosted acceptance checks.

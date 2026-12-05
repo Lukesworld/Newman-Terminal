@@ -3,11 +3,12 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import socket
 import subprocess
-import tempfile
 import sys
+import tempfile
 import time
 
 STATE = Path(os.environ.get("EDGE_VM_STATE", "/state"))
@@ -69,10 +70,11 @@ def qemu_arguments(accel):
         "-device", "virtio-serial-pci",
         "-chardev", "qemu-vdagent,id=clipboard,clipboard=on",
         "-device", "virtserialport,chardev=clipboard,name=com.redhat.spice.0",
-        "-nic", "user,model=e1000,restrict=on",
+        "-nic", "user,model=e1000,ipv6=off,restrict="
+        + ("off" if os.environ.get("EDGE_INTERNET") == "1" else "on"),
     ]
     if ISO.is_file():
-        command += ["-cdrom", str(ISO), "-boot", "once=d"]
+        command += ["-cdrom", str(ISO), "-boot", "order=d"]
     return command
 
 
@@ -134,13 +136,52 @@ def shutdown(guest, stop_signal):
     return False
 
 
-def run_guest():
-    image_info(STATE / DISK)
-    if LAST_STOP.exists():
-        record("previous guest exit was unclean; checking QCOW2 metadata")
-        check_disk(STATE / DISK)
-    accel = choose_accelerator()
+def mark_unclean():
+    LAST_STOP.touch()
+    with LAST_STOP.open("rb") as marker:
+        os.fsync(marker.fileno())
+    sync_state()
+
+
+def run_attempt(accel, requested_stop):
     QMP.unlink(missing_ok=True)
+    mark_unclean()
+    record(f"launching QEMU accel={accel} ram_mib=4096 vcpus=2")
+    with (STATE / "qemu.log").open("ab") as error_log:
+        guest = subprocess.Popen(qemu_arguments(accel), stdout=error_log, stderr=error_log)
+        try:
+            missed_checks = 0
+            startup_deadline = time.monotonic() + 30
+            while guest.poll() is None:
+                if requested_stop():
+                    return shutdown(guest, requested_stop())
+                try:
+                    status = monitor("query-status")["status"]
+                    missed_checks = 0
+                    if status == "shutdown":
+                        return finish_clean_shutdown(guest)
+                except (OSError, ValueError, RuntimeError) as error:
+                    missed_checks += 1
+                    if missed_checks >= 4 and time.monotonic() >= startup_deadline:
+                        record(f"QMP stopped responding: {error}")
+                        return False
+                time.sleep(0.5)
+            if guest.returncode < 0:
+                record(f"QEMU terminated by signal={-guest.returncode}; sender is not available")
+            else:
+                record(f"QEMU exited status={guest.returncode} without observed guest poweroff")
+            return False
+        finally:
+            if guest.poll() is None:
+                guest.kill()
+                guest.wait()
+
+
+RECOVERY_DELAYS = (2, 5, 10)
+
+
+def run_guest():
+    accel = choose_accelerator()
     stop_signal = None
 
     def request_stop(number, _frame):
@@ -149,41 +190,70 @@ def run_guest():
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
-    LAST_STOP.touch()
-    with LAST_STOP.open("rb") as marker:
-        os.fsync(marker.fileno())
-    sync_state()
-    record(f"launching QEMU accel={accel} ram_mib=4096 vcpus=2")
-    with (STATE / "qemu.log").open("ab") as error_log:
-        guest = subprocess.Popen(qemu_arguments(accel), stdout=error_log, stderr=error_log)
+    for attempt in range(len(RECOVERY_DELAYS) + 1):
+        if stop_signal:
+            return 0
+        if LAST_STOP.exists():
+            record("previous guest exit was unclean; checking QCOW2 metadata")
+            check_disk(STATE / DISK)
+        else:
+            image_info(STATE / DISK)
+        if stop_signal:
+            return 0
         try:
+            clean = run_attempt(accel, lambda: stop_signal)
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            record(f"QEMU attempt failed: {error}")
             clean = False
-            while guest.poll() is None:
-                if guest_powered_off():
-                    clean = finish_clean_shutdown(guest)
-                    break
-                if stop_signal is not None:
-                    clean = shutdown(guest, stop_signal)
-                    break
-                time.sleep(0.5)
-            else:
-                if guest.returncode < 0:
-                    record(f"QEMU terminated by signal={-guest.returncode}; sender is not available")
-                else:
-                    record(f"QEMU exited status={guest.returncode} without observed guest poweroff")
-            if clean:
-                LAST_STOP.unlink()
-                sync_state()
-            return 0 if clean else 1
-        finally:
-            if guest.poll() is None:
-                guest.kill()
-                guest.wait()
+        if clean:
+            LAST_STOP.unlink()
+            sync_state()
+            return 0
+        if stop_signal:
+            record("host stop requested; automatic restart suppressed")
+            return 0
+        if attempt == len(RECOVERY_DELAYS):
+            record("automatic recovery exhausted; operator restart required")
+            return 1
+        delay = RECOVERY_DELAYS[attempt]
+        record(f"automatic recovery {attempt + 1}/{len(RECOVERY_DELAYS)} in {delay}s")
+        deadline = time.monotonic() + delay
+        while not stop_signal and time.monotonic() < deadline:
+            time.sleep(0.2)
+        if stop_signal:
+            record("host stop requested during backoff; automatic restart suppressed")
+            return 0
+    return 1
 
 
 def check_disk(disk):
     image_info(disk)
     subprocess.run(["qemu-img", "check", "-f", "qcow2", str(disk)], check=True)
+
+
+def install_disk(source=None):
+    disk = STATE / DISK
+    if os.path.lexists(disk):
+        raise RuntimeError("Guest disk already exists")
+    with tempfile.TemporaryDirectory(prefix=".install-", dir=STATE) as staging:
+        image = Path(staging) / DISK
+        if source is None:
+            subprocess.run(["qemu-img", "create", "-f", "qcow2", str(image), "16G"], check=True)
+        else:
+            image_info(source)
+            measurement = subprocess.check_output(
+                ["qemu-img", "measure", "--output=json", "-f", "qcow2",
+                 "-O", "qcow2", str(source)]
+            )
+            if json.loads(measurement)["required"] > shutil.disk_usage(STATE).free:
+                raise RuntimeError("Insufficient space to copy the source disk")
+            subprocess.run(["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2",
+                            str(source), str(image)], check=True)
+        check_disk(image)
+        with image.open("rb") as stream:
+            os.fsync(stream.fileno())
+        os.link(image, disk)
+        sync_state()
 
 
 def restic(*arguments):
@@ -240,10 +310,8 @@ def main():
         return 0
     with (STATE / "owner.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if action == "init":
-            if os.path.lexists(STATE / DISK):
-                raise RuntimeError("Guest disk already exists")
-            subprocess.run(["qemu-img", "create", "-f", "qcow2", str(STATE / DISK), "16G"], check=True)
+        if action in {"init", "import"}:
+            install_disk(Path("/import/source.qcow2") if action == "import" else None)
             return 0
         if action == "run":
             return run_guest()
