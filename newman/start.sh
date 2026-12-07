@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Restore the existing Newman Android development environment. No credential material here.
+set -Eeuo pipefail
+umask 077
+export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_AVD_HOME="/tmp/newman-android-$(id -u)/avd"
+export DISPLAY=:98
+export XDG_RUNTIME_DIR="/tmp/newman-runtime-$(id -u)"
+export SDL_VIDEODRIVER=x11
+remote="$HOME/android-remote"
+logs="$remote/logs"
+adb="$ANDROID_HOME/platform-tools/adb"
+emulator="$ANDROID_HOME/emulator/emulator"
+scrcpy="$remote/scrcpy-linux-x86_64-v5.0.1/scrcpy"
+mkdir -p "$logs" "$ANDROID_AVD_HOME" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+exec 9>"$remote/start.lock"
+flock -w 180 9
+trap 'echo "Startup failed at line $LINENO; inspect $logs" >&2' ERR
+for bin in "$adb" "$emulator" "$scrcpy"; do test -x "$bin" || { echo "Missing: $bin"; exit 1; }; done
+for bin in Xvfb xdpyinfo fluxbox x11vnc websockify curl python3; do command -v "$bin" >/dev/null || { echo "Missing: $bin"; exit 1; }; done
+test -r "$remote/vnc.pass" || { echo "Missing VNC password file; run x11vnc -storepasswd first"; exit 1; }
+sudo -n true
+if ! test -r /dev/kvm || ! test -w /dev/kvm; then
+  sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+fi
+test -r /dev/kvm && test -w /dev/kvm
+name=NewmanAndroidTemp
+if ! test -s "$ANDROID_AVD_HOME/$name.ini"; then
+  avdmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager -print -quit)"
+  test -n "$avdmanager"
+  echo "Temporary AVD missing. Creating a fresh Android 13 environment; previous guest data is not restored."
+  printf 'no\n' | "$avdmanager" create avd -n "$name" -k 'system-images;android-33;default;x86_64'
+fi
+if ! "$adb" devices | grep -q '^emulator-5554[[:space:]]'; then
+  if pgrep -f 'qemu-system.*NewmanAndroidTemp' >/dev/null; then
+    echo "Emulator process exists; waiting for ADB registration."
+  else
+    nohup "$emulator" -avd "$name" -port 5554 -cores 4 -memory 8192 -partition-size 16384 -gpu swiftshader -accel on -no-window -no-snapshot -no-audio >"$logs/emulator-start.log" 2>&1 </dev/null 9>&- &
+  fi
+fi
+ready=0
+for i in $(seq 1 90); do
+  if test "$("$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1; then ready=1; break; fi
+  sleep 3
+done
+test "$ready" = 1 || { echo "Android did not finish booting"; exit 1; }
+"$adb" -s emulator-5554 shell wm size 720x1600
+"$adb" -s emulator-5554 shell wm density 320
+if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+  nohup Xvfb "$DISPLAY" -screen 0 720x1600x24 -nolisten tcp >"$logs/native-display.log" 2>&1 </dev/null 9>&- &
+fi
+for i in $(seq 1 20); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 1; done
+xdpyinfo -display "$DISPLAY" >/dev/null
+if ! pgrep -x fluxbox >/dev/null; then
+  nohup fluxbox -display "$DISPLAY" >"$logs/native-wm.log" 2>&1 </dev/null 9>&- &
+  sleep 2
+fi
+if ! pgrep -x scrcpy >/dev/null; then
+  nohup "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --max-size=1600 --max-fps=30 --video-bit-rate=4M --render-driver=software --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
+fi
+for i in $(seq 1 30); do
+  if xwininfo -root -tree -display "$DISPLAY" 2>/dev/null | grep -q NewmanAndroid; then break; fi
+  sleep 1
+done
+xwininfo -root -tree -display "$DISPLAY" | grep -q NewmanAndroid
+if ! pgrep -x x11vnc >/dev/null; then
+  nohup x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
+fi
+if ! curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null; then
+  nohup websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >"$logs/web.log" 2>&1 </dev/null 9>&- &
+fi
+for i in $(seq 1 20); do curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null && break; sleep 1; done
+curl -fsS --max-time 5 http://127.0.0.1:6080/vnc.html >/dev/null
+python3 - <<'PY'
+import socket
+with socket.create_connection(("127.0.0.1",5901),5) as s:
+    assert s.makefile("rb").read(12).startswith(b"RFB "), "VNC handshake failed"
+PY
+if ! sudo -n service cloudflared status >/dev/null 2>&1; then
+  sudo -n service cloudflared start
+fi
+sudo -n service cloudflared status
+echo "READY: Android booted, scrcpy window present, VNC and local noVNC reachable. Verify public tunnel in browser."
