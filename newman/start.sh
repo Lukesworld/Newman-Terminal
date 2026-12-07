@@ -19,7 +19,7 @@ exec 9>"$remote/start.lock"
 flock -w 180 9
 trap 'echo "Startup failed at line $LINENO; inspect $logs" >&2' ERR
 for bin in "$adb" "$emulator" "$scrcpy"; do test -x "$bin" || { echo "Missing: $bin"; exit 1; }; done
-for bin in Xvfb xdpyinfo fluxbox x11vnc websockify curl python3; do command -v "$bin" >/dev/null || { echo "Missing: $bin"; exit 1; }; done
+for bin in Xvfb xdpyinfo xwininfo fluxbox x11vnc websockify curl python3; do command -v "$bin" >/dev/null || { echo "Missing: $bin"; exit 1; }; done
 test -r "$remote/vnc.pass" || { echo "Missing VNC password file; run x11vnc -storepasswd first"; exit 1; }
 sudo -n true
 if ! test -r /dev/kvm || ! test -w /dev/kvm; then
@@ -27,6 +27,13 @@ if ! test -r /dev/kvm || ! test -w /dev/kvm; then
 fi
 test -r /dev/kvm && test -w /dev/kvm
 name=NewmanAndroidTemp
+backup="/workspaces/.newman-backups/newman-avd.tar.gz"
+if ! test -s "$ANDROID_AVD_HOME/$name.ini" && test -s "$backup"; then
+  echo "Restoring last manually saved cold checkpoint."
+  gzip -t "$backup"
+  tar -xzf "$backup" -C "$(dirname "$ANDROID_AVD_HOME")"
+  test -s "$ANDROID_AVD_HOME/$name.ini"
+fi
 if ! test -s "$ANDROID_AVD_HOME/$name.ini"; then
   avdmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager -print -quit)"
   test -n "$avdmanager"
