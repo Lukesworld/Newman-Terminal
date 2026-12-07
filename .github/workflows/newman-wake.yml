@@ -1,0 +1,40 @@
+name: Newman Android wake
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: newman-android-wake
+  cancel-in-progress: false
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ secrets.NEWMAN_CODESPACE_TOKEN }}
+      CODESPACE: edge-ai-development-team-wrjwv4qq7w9jf9wq9
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Codespace if stopped
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "Set the NEWMAN_CODESPACE_TOKEN Actions secret first"; exit 1; }
+          endpoint="user/codespaces/$CODESPACE"
+          state="$(gh api "$endpoint" --jq .state)"
+          echo "Current Codespace state: $state"
+          if [[ "$state" == Shutdown ]]; then
+            gh api --method POST "$endpoint/start" --silent
+          fi
+          for i in $(seq 1 60); do
+            state="$(gh api "$endpoint" --jq .state)"
+            if [[ "$state" == Available ]]; then exit 0; fi
+            case "$state" in Deleted|Archived|Failed|Unavailable) echo "Cannot start Codespace in state $state"; exit 1;; esac
+            sleep 5
+          done
+          echo "Codespace did not become available"; exit 1
+      - name: Restore Android, display and Cloudflare services
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE" -- -T -o StrictHostKeyChecking=accept-new bash -s < newman/start.sh
