@@ -1,0 +1,34 @@
+name: Kali desktop build and smoke test
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths:
+      - 'kali-desktop/**'
+      - '.github/workflows/kali-desktop-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Kali desktop image
+        run: docker build -t kali-novnc:test kali-desktop
+      - name: Launch and verify noVNC locally
+        env:
+          VNC_PASSWORD: ${{ secrets.KALI_VNC_PASSWORD }}
+        run: |
+          PASSWORD="${VNC_PASSWORD:-temporary-test-password-123}"
+          docker run -d --name kali-desktop -e VNC_PASSWORD="$PASSWORD" -p 127.0.0.1:6080:6080 kali-novnc:test
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:6080/vnc.html -o /tmp/novnc.html; then break; fi
+            sleep 3
+          done
+          test -s /tmp/novnc.html
+          docker exec kali-desktop sh -c 'command -v startxfce4 && command -v vncserver && command -v websockify'
+          docker logs kali-desktop
+      - name: Cleanup
+        if: always()
+        run: docker rm -f kali-desktop || true
