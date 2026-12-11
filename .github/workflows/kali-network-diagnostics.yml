@@ -1,0 +1,32 @@
+name: Kali authorized network diagnostics
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/kali-network-diagnostics.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Test network and isolated local services
+        run: |
+          docker run --rm --network bridge kalilinux/kali-rolling bash -euc '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates dnsutils iproute2 openssl nmap python3
+            echo "=== OS ==="; cat /etc/os-release | head -n 6
+            echo "=== INTERFACES ==="; ip -brief address
+            echo "=== ROUTES ==="; ip route
+            echo "=== DNS ==="; dig +time=5 +tries=1 +short example.com A
+            echo "=== HTTPS ==="; curl --fail --silent --show-error --max-time 20 -o /dev/null -w "HTTP %{http_code}; TLS verify %{ssl_verify_result}; total %{time_total}s\n" https://www.kali.org/
+            echo "=== TLS ==="; echo | openssl s_client -connect www.kali.org:443 -servername www.kali.org -brief 2>&1 | head -n 15
+            echo "=== LOCAL TEST SERVER ==="
+            python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 2
+            curl --fail --silent --show-error http://127.0.0.1:8765/ -o /dev/null -w "Local HTTP %{http_code}\n"
+            nmap -sT -Pn -p 8765,8766 127.0.0.1
+          '
