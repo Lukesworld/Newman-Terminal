@@ -32,6 +32,17 @@ size="$("$A" -s emulator-5554 shell -n wm size 9>&- </dev/null | tr -d '\r' | ta
 if [[ "$size" != *"$dims" ]]; then
   "$A" -s emulator-5554 shell -n wm size "$dims" 9>&- </dev/null
 fi
+display_pids() {
+  local p
+  for p in $(pgrep -u "$(id -u)" -x "$1" || true); do
+    if [[ -r "/proc/$p/environ" ]] &&
+       tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -Fx "DISPLAY=$DISPLAY" >/dev/null; then
+      printf '%s\n' "$p"
+    fi
+  done
+  return 0
+}
+display_running() { [[ -n "$(display_pids "$1")" ]]; }
 window_ready() {
   local info
   info="$(timeout 3 xwininfo -display "$DISPLAY" -name NewmanAndroid 2>/dev/null)" || return 1
@@ -45,8 +56,9 @@ launch() {
   return 1
 }
 stop_scrcpy() {
-  pkill -u "$(id -u)" -x scrcpy || true
-  for i in $(seq 1 10); do pgrep -u "$(id -u)" -x scrcpy >/dev/null || return 0; sleep 1; done
+  local p
+  for p in $(display_pids scrcpy); do kill "$p" || true; done
+  for i in $(seq 1 10); do display_running scrcpy || return 0; sleep 1; done
   return 1
 }
 stop_scrcpy
