@@ -17,7 +17,7 @@ mkdir -p "$logs" "$ANDROID_AVD_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 test -x "$adb" || { echo "Missing ADB: $adb"; exit 1; }
 # Start the persistent ADB daemon before acquiring the lock.
-"$adb" start-server
+"$adb" start-server </dev/null
 exec 9>"$remote/start.lock"
 flock -w 180 9
 trap 'echo "Startup failed at line $LINENO; inspect $logs" >&2' ERR
@@ -43,7 +43,7 @@ if ! test -s "$ANDROID_AVD_HOME/$name.ini"; then
   echo "Temporary AVD missing. Creating a fresh Android 13 environment; previous guest data is not restored."
   printf 'no\n' | "$avdmanager" create avd -n "$name" -k 'system-images;android-33;default;x86_64'
 fi
-if ! "$adb" devices 9>&- | grep -q '^emulator-5554[[:space:]]'; then
+if ! "$adb" devices 9>&- </dev/null | grep -q '^emulator-5554[[:space:]]'; then
   if pgrep -f 'qemu-system.*NewmanAndroidTemp' >/dev/null; then
     echo "Emulator process exists; waiting for ADB registration."
   else
@@ -53,13 +53,13 @@ fi
 echo "Waiting for Android boot completion..."
 ready=0
 for i in $(seq 1 90); do
-  if test "$("$adb" -s emulator-5554 shell getprop sys.boot_completed 9>&- 2>/dev/null | tr -d '\r' || true)" = 1; then ready=1; break; fi
+  if test "$(timeout 10 "$adb" -s emulator-5554 shell -n getprop sys.boot_completed 9>&- </dev/null 2>/dev/null | tr -d '\r' || true)" = 1; then ready=1; break; fi
   echo "Boot check $i/90: not ready"
   sleep 3
 done
 test "$ready" = 1 || { echo "Android did not finish booting"; exit 1; }
-"$adb" -s emulator-5554 shell wm size 720x1600 9>&-
-"$adb" -s emulator-5554 shell wm density 320 9>&-
+"$adb" -s emulator-5554 shell -n wm size 720x1600 9>&- </dev/null
+"$adb" -s emulator-5554 shell -n wm density 320 9>&- </dev/null
 echo "Android booted; starting display services..."
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
   nohup setsid Xvfb "$DISPLAY" -screen 0 720x1600x24 -nolisten tcp >"$logs/native-display.log" 2>&1 </dev/null 9>&- &
@@ -91,8 +91,8 @@ import socket
 with socket.create_connection(("127.0.0.1",5901),5) as s:
     assert s.makefile("rb").read(12).startswith(b"RFB "), "VNC handshake failed"
 PY
-if ! sudo -n service cloudflared status 9>&- >/dev/null 2>&1; then
-  sudo -n service cloudflared start 9>&-
+if ! sudo -n service cloudflared status 9>&- </dev/null >/dev/null 2>&1; then
+  sudo -n service cloudflared start 9>&- </dev/null
 fi
-sudo -n service cloudflared status
+sudo -n service cloudflared status 9>&- </dev/null
 echo "READY: Android booted, scrcpy window present, VNC and local noVNC reachable. Verify public tunnel in browser."
