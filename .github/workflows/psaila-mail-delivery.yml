@@ -27,7 +27,7 @@ jobs:
                       return r.status,r.read(20000).decode(errors="replace"),dict(r.headers)
               except urllib.error.HTTPError as e:
                   return e.code,e.read(2000).decode(errors="replace"),dict(e.headers)
-          base="https://api.mail.tm"
+          base="https://api.mail.gw"
           status,raw,_=request(base+"/domains")
           if status!=200:raise RuntimeError("mailbox provider unavailable: HTTP "+str(status))
           parsed=json.loads(raw)
@@ -39,7 +39,7 @@ jobs:
           status,raw,_=request(base+"/accounts","POST",{"address":address,"password":password})
           if status not in (200,201):raise RuntimeError("mailbox creation failed HTTP "+str(status))
           status,raw,_=request(base+"/token","POST",{"address":address,"password":password})
-          if status!=200:raise RuntimeError("mailbox authentication failed HTTP "+str(status))
+          if status!=200:raise RuntimeError("mailbox authentication failed HTTP "+str(status)+" body "+raw[:250])
           token=json.loads(raw)["token"]
           print("Disposable mailbox created:",address)
           payload={"name":"John","email":address,"phone":"","message":"Hi, I'm John. I'm looking to get a quote for replacing six existing ceiling lights with LED downlights in my living room and kitchen. Could you let me know roughly what this would cost and when you might be available? Thanks, John."}
