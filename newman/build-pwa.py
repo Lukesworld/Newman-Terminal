@@ -6,7 +6,7 @@ src = pathlib.Path("/usr/share/novnc")
 assert (src / "vnc.html").is_file(), "Missing noVNC installation"
 root.mkdir(parents=True, exist_ok=True)
 shutil.copytree(src, root, symlinks=False, dirs_exist_ok=True)
-url = "/vnc.html?autoconnect=true&resize=scale&quality=6&compression=2&show_dot=false&reconnect=false"
+url = "/vnc.html?autoconnect=true&resize=scale&clip=false&quality=6&compression=2&show_dot=false&reconnect=false"
 manifest = {
     "id": "/newman-android", "name": "Newman Android", "short_name": "Newman",
     "description": "Private cloud Android handset", "start_url": url, "scope": "/",
@@ -39,7 +39,7 @@ html=re.sub(r"<title>.*?</title>","<title>Newman Android</title>",html,count=1,f
 html=html.replace("</head>",'''<link rel="manifest" href="/newman.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#080d15">
 <link rel="apple-touch-icon" href="/newman-192.png">
-<script defer src="/newman-pwa.js?v=2"></script>
+<script defer src="/newman-pwa.js?v=3"></script>
 </head>''',1)
 (root/"vnc.html").write_text(html)
 (root/"index.html").write_text('''<!doctype html>
@@ -49,7 +49,7 @@ html=html.replace("</head>",'''<link rel="manifest" href="/newman.webmanifest" c
 <meta name="theme-color" content="#080d15">
 <link rel="manifest" href="/newman.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="/newman-192.png">
-<script defer src="/newman-pwa.js?v=2"></script>
+<script defer src="/newman-pwa.js?v=3"></script>
 <style>body{margin:0;min-height:100dvh;background:#080d15;color:#e1edf5;display:grid;place-items:center;font:16px system-ui}main{max-width:380px;padding:28px;text-align:center}img{border-radius:24px}h1{font-size:28px}p{line-height:1.5;color:#b1c4d4}a,button{display:block;box-sizing:border-box;width:100%;padding:14px;margin:12px 0;border:1px solid #446478;border-radius:12px;background:#192c3b;color:#e1edf5;text-decoration:none;font:inherit}button[hidden]{display:none}#open{background:#69d5e1;color:#08151b}small{color:#b1c4d4}</style></head>
 <body><main><img src="/newman-192.png" width="96" height="96" alt=""><h1>Newman Android</h1>
 <p>Your private cloud handset.</p>
@@ -58,6 +58,19 @@ html=html.replace("</head>",'''<link rel="manifest" href="/newman.webmanifest" c
 <p id="install-status" role="status">To install, use Chrome's menu and select Add to Home screen or Install app. If installation is restricted, open Android in this browser.</p>
 <small id="worker-status"></small></main></body></html>''')
 (root/"newman-pwa.js").write_text("""// Keep the remote session and keyboard controls in upstream noVNC.
+// For the mobile IME textarea, allow the browser to insert printable text
+// but prevent noVNC from separately forwarding its printable key events.
+// Leave navigation, shortcuts, backspace and hardware canvas input alone.
+function mobileTextKey(event) {
+  if (!matchMedia('(any-pointer: coarse)').matches) return;
+  if (!event.target || event.target.id !== 'noVNC_keyboardinput') return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (typeof event.key === 'string' && Array.from(event.key).length === 1) {
+    event.stopImmediatePropagation();
+  }
+}
+window.addEventListener('keydown', mobileTextKey, true);
+window.addEventListener('keyup', mobileTextKey, true);
 let pendingInstall;
 const install = document.getElementById('install');
 const status = document.getElementById('install-status');
@@ -103,7 +116,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !['/','/vnc.html','/index.html'].includes(url.pathname)) return;
   event.respondWith(fetch(event.request).catch(() => new Response(
-    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Newman Android</title><style>body{font:18px system-ui;background:#080d15;color:#e1edf5;padding:32px}a{color:#91dded}</style><h1>Newman Android</h1><p>The network or cloud handset is unavailable. Reconnect to the internet and wake your Codespace if it has stopped.</p><a href="/vnc.html?autoconnect=true&amp;resize=scale&amp;quality=6&amp;compression=2">Reconnect</a>',
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Newman Android</title><style>body{font:18px system-ui;background:#080d15;color:#e1edf5;padding:32px}a{color:#91dded}</style><h1>Newman Android</h1><p>The network or cloud handset is unavailable. Reconnect to the internet and wake your Codespace if it has stopped.</p><a href="/vnc.html?autoconnect=true&amp;resize=scale&amp;clip=false&amp;quality=6&amp;compression=2">Reconnect</a>',
     {status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));
 });
 """)
