@@ -84,7 +84,7 @@ if ! pgrep -x fluxbox >/dev/null; then
 fi
 if ! window_ready; then
   if ! pgrep -u "$(id -u)" -x scrcpy >/dev/null; then
-    nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --always-on-top --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
+    nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --always-on-top --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --keyboard=sdk --raw-key-events --no-key-repeat --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
   fi
   for i in $(seq 1 30); do window_ready && break; sleep 1; done
 fi
