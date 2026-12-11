@@ -1,0 +1,9 @@
+{
+  "name": "Kali noVNC Desktop",
+  "build": {"dockerfile": "../Dockerfile", "context": ".."},
+  "forwardPorts": [6080],
+  "portsAttributes": {"6080": {"label": "Kali noVNC desktop", "onAutoForward": "openBrowser", "visibility": "private"}},
+  "remoteUser": "kali",
+  "overrideCommand": true,
+  "postStartCommand": "bash -lc 'if [ -n \"\${VNC_PASSWORD:-}\" ]; then /usr/local/bin/start-desktop > /tmp/kali-desktop.log 2>&1 & fi'"
+}
