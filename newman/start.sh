@@ -69,9 +69,11 @@ window_ready() {
   [[ "$info" == *"Map State: IsViewable"* ]]
 }
 echo "Android booted; starting display services..."
+"$adb" -s emulator-5554 shell -n wm density 240 9>&- </dev/null
+"$adb" -s emulator-5554 shell -n settings put secure show_ime_with_hard_keyboard 1 9>&- </dev/null
+"$adb" -s emulator-5554 shell -n cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton 9>&- </dev/null || true
 if ! window_ready; then
   "$adb" -s emulator-5554 shell -n wm size 720x1600 9>&- </dev/null
-  "$adb" -s emulator-5554 shell -n wm density 320 9>&- </dev/null
 fi
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
   nohup setsid Xvfb "$DISPLAY" -screen 0 720x1600x24 -nolisten tcp >"$logs/native-display.log" 2>&1 </dev/null 9>&- &
