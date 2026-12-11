@@ -1,0 +1,33 @@
+name: Psaila Electrics passive website audit
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-website-audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Passive DNS HTTPS TLS and headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm kalilinux/kali-rolling bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends curl ca-certificates dnsutils openssl
+            host=psailaelectrics.com.au
+            echo "=== DNS A / AAAA / MX / NS ==="
+            for type in A AAAA MX NS; do echo "$type"; dig +time=5 +tries=1 +short "$host" "$type"; done
+            echo "=== HTTPS request timing ==="
+            curl --silent --show-error --location --max-redirs 5 --max-time 25 --output /dev/null --write-out "status=%{http_code} remote_ip=%{remote_ip} dns=%{time_namelookup}s connect=%{time_connect}s tls=%{time_appconnect}s total=%{time_total}s final_url=%{url_effective}\n" "https://$host/"
+            echo "=== Response headers ==="
+            curl --silent --show-error --head --max-time 25 "https://$host/" | head -n 60
+            echo "=== Certificate summary ==="
+            echo | timeout 20 openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -subject -issuer -dates
+            echo "=== HTTP to HTTPS redirect ==="
+            curl --silent --show-error --head --max-time 20 "http://$host/" | head -n 20
+          '
