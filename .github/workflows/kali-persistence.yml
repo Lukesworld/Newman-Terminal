@@ -1,0 +1,28 @@
+name: Kali persistence and connectivity
+on:
+  push:
+    branches: [kali-cloud-smoke-test]
+    paths: [.github/workflows/kali-persistence.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Update Kali and test HTTPS
+        run: |
+          docker pull kalilinux/kali-rolling
+          docker run --name kali-test kalilinux/kali-rolling sh -ec 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-get install -y --no-install-recommends curl ca-certificates && curl --fail --silent --show-error --max-time 30 -o /dev/null -w "HTTPS status: %{http_code}\n" https://www.kali.org/ && apt-get clean && rm -rf /var/lib/apt/lists/*'
+          docker commit kali-test kali-persistent:latest
+          docker save kali-persistent:latest | gzip > kali-image.tar.gz
+      - name: Save image in Actions cache
+        uses: actions/cache/save@v4
+        with:
+          path: kali-image.tar.gz
+          key: kali-image-${{ github.run_id }}
+      - name: Verify restored image
+        run: |
+          docker image rm kali-persistent:latest
+          gzip -dc kali-image.tar.gz | docker load
+          docker run --rm --network none kali-persistent:latest curl --version
