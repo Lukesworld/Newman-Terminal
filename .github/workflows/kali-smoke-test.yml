@@ -1,0 +1,15 @@
+name: Kali Linux startup test
+on:
+  push:
+    branches: [kali-cloud-smoke-test]
+    paths: [.github/workflows/kali-smoke-test.yml]
+permissions: {}
+jobs:
+  kali:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pull official Kali image and verify OS
+        run: |
+          docker pull kalilinux/kali-rolling
+          docker run --rm --network none kalilinux/kali-rolling sh -c 'cat /etc/os-release; uname -m; id'
