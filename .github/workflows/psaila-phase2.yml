@@ -1,0 +1,40 @@
+name: Psaila Electrics phase 2 low-impact security assessment
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-phase2.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Kali application configuration checks
+        shell: bash
+        run: |
+          docker run --rm kalilinux/kali-rolling bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq >/dev/null
+            apt-get install -y -qq --no-install-recommends curl ca-certificates python3 dnsutils openssl >/dev/null
+            target=https://psailaelectrics.com.au
+            echo "=== BASELINE RECHECK ==="
+            curl -sS --max-time 15 -o /dev/null -w "HTTPS status=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s ssl_verify=%{ssl_verify_result}\n" "$target/"
+            echo "=== HEADERS ==="
+            curl -fsS --max-time 15 -D /tmp/h -o /tmp/page "$target/"
+            python3 -c "h=open(\"/tmp/h\").read().lower(); names=[\"strict-transport-security\",\"content-security-policy\",\"x-content-type-options\",\"x-frame-options\",\"referrer-policy\",\"permissions-policy\",\"access-control-allow-origin\"]; [print(n+\": \"+(\"present\" if n+\":\" in h else \"absent\")) for n in names]"
+            echo "=== OPTIONS ROOT ==="
+            curl -sS -X OPTIONS -D - -o /dev/null --max-time 15 "$target/" | head -n 18
+            echo "=== PUBLIC STANDARD FILES ==="
+            for p in /robots.txt /sitemap.xml /.well-known/security.txt /favicon.ico; do
+              curl -sS -o /dev/null -w "$p status=%{http_code} bytes=%{size_download}\n" --max-time 12 "$target$p"
+              sleep 1
+            done
+            echo "=== CORS PROBE (UNTRUSTED ORIGIN) ==="
+            curl -sS -D - -o /dev/null --max-time 15 -H "Origin: https://audit-origin.invalid" "$target/" | grep -iE "^(HTTP/|access-control-|vary:)" || true
+            echo "=== HTML META AND SCRIPTS ==="
+            python3 -c "from html.parser import HTMLParser; p=type(\"P\",(HTMLParser,),{\"handle_starttag\":lambda self,t,a: print(t,dict(a).get(\"src\") or dict(a).get(\"content\") or \"\") if t in (\"script\",\"meta\") else None})();p.feed(open(\"/tmp/page\").read())" | head -n 35
+            echo "=== TLS CERT ==="
+            echo | openssl s_client -connect psailaelectrics.com.au:443 -servername psailaelectrics.com.au 2>/dev/null | openssl x509 -noout -dates -subject -issuer
+          '
