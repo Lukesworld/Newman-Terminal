@@ -1,0 +1,37 @@
+name: Psaila phase 3 application exposure analysis
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-phase3.yml]
+permissions:
+  contents: read
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Kali low impact application and origin attribution
+        run: |
+          docker run --rm kalilinux/kali-rolling bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq >/dev/null
+            apt-get install -y -qq --no-install-recommends curl ca-certificates python3 dnsutils openssl >/dev/null
+            host=psailaelectrics.com.au
+            base=https://$host
+            echo "=== DNS CNAME NS TXT ==="
+            for type in CNAME NS TXT; do echo "$type"; dig +time=4 +tries=1 +short "$host" "$type" | head -n 12; done
+            echo "=== HEADERS COMPLETE ==="
+            curl -fsS --max-time 15 -D /tmp/headers -o /tmp/index "$base/"
+            cat /tmp/headers
+            echo "=== BUNDLE AND SOURCEMAP STATUS ==="
+            for path in /assets/index-BWdDMphj.js /assets/index-BWdDMphj.js.map /nonexistent-audit-path-9f73b; do
+              curl -sS --max-time 15 -o /tmp/item -D /tmp/itemheaders -w "$path status=%{http_code} content_type=%{content_type} bytes=%{size_download}\n" "$base$path"
+              grep -iE "^(content-type:|cache-control:|access-control-allow-origin:|x-vercel-cache:)" /tmp/itemheaders || true
+              sleep 1
+            done
+            echo "=== JAVASCRIPT STATIC INDICATORS ==="
+            curl -fsS --max-time 15 "$base/assets/index-BWdDMphj.js" -o /tmp/app.js
+            python3 -c "import re; s=open(\"/tmp/app.js\",errors=\"replace\").read(); print(\"bundle_bytes\",len(s)); pats={\"absolute_urls\":r\"https?://[A-Za-z0-9./_?=&%-]+\",\"api_paths\":r\"/(?:api|auth|admin|graphql|login|upload)[A-Za-z0-9_./?=&%-]*\",\"storage_refs\":r\"(?:localStorage|sessionStorage|document.cookie)\",\"dangerous_sinks\":r\"(?:innerHTML|eval\\(|new Function\\()\"}; [(print(k, len(re.findall(v,s)), sorted(set(re.findall(v,s)))[:15] if k in (\"absolute_urls\",\"api_paths\") else \"counts only\")) for k,v in pats.items()]"
+            echo "=== TLS CERT SUBJECT ALTERNATIVE NAMES ==="
+            echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -ext subjectAltName
+          '
