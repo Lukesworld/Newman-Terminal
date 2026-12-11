@@ -1,0 +1,32 @@
+name: Psaila Electrics passive website audit
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-site-audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Passive DNS HTTP TLS audit from Kali
+        shell: bash
+        run: |
+          docker run --rm kalilinux/kali-rolling bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends curl ca-certificates dnsutils openssl python3
+            host=psailaelectrics.com.au
+            echo "=== DNS A ==="; dig +time=4 +tries=1 +short "$host" A
+            echo "=== DNS AAAA ==="; dig +time=4 +tries=1 +short "$host" AAAA
+            echo "=== DNS MX ==="; dig +time=4 +tries=1 +short "$host" MX
+            echo "=== HTTPS RESPONSE AND TIMING ==="
+            curl -sS -L --max-redirs 5 --max-time 25 -o /tmp/site.html -D /tmp/headers -w "status=%{http_code} remote_ip=%{remote_ip} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total} bytes=%{size_download} verify=%{ssl_verify_result}\n" "https://$host/"
+            echo "=== HEADERS ==="; grep -iE "^(HTTP/|server:|strict-transport-security:|content-security-policy:|x-frame-options:|x-content-type-options:|referrer-policy:|permissions-policy:|cache-control:|location:)" /tmp/headers || true
+            echo "=== HTTP REDIRECT ==="; curl -sS -I --max-time 15 "http://$host/" | head -n 12
+            echo "=== TLS CERTIFICATE ==="; echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -subject -issuer -dates
+            echo "=== PAGE LINKS ==="
+            python3 -c "from html.parser import HTMLParser; p=type(\"P\",(HTMLParser,),{\"handle_starttag\":lambda self,t,a: print(dict(a).get(\"href\")) if t==\"a\" and dict(a).get(\"href\") else None})();p.feed(open(\"/tmp/site.html\").read())" | head -n 30
+          '
