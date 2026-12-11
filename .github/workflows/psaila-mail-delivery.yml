@@ -1,0 +1,67 @@
+name: Psaila single quote form delivery test
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-mail-delivery.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Create disposable mailbox and submit one quote enquiry
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json,secrets,time
+          def request(url,method="GET",body=None,token=None):
+              data=None if body is None else json.dumps(body).encode()
+              headers={"Accept":"application/json"}
+              if data is not None:headers["Content-Type"]="application/json"
+              if token:headers["Authorization"]="Bearer "+token
+              req=urllib.request.Request(url,data=data,headers=headers,method=method)
+              try:
+                  with urllib.request.urlopen(req,timeout=18) as r:
+                      return r.status,r.read(20000).decode(errors="replace"),dict(r.headers)
+              except urllib.error.HTTPError as e:
+                  return e.code,e.read(2000).decode(errors="replace"),dict(e.headers)
+          base="https://api.mail.tm"
+          status,raw,_=request(base+"/domains")
+          if status!=200:raise RuntimeError("mailbox provider unavailable: HTTP "+str(status))
+          domains=json.loads(raw).get("hydra:member",[])
+          domains=[d["domain"] for d in domains if d.get("isActive",True)]
+          if not domains:raise RuntimeError("no disposable domains")
+          address="john."+secrets.token_hex(6)+"@"+domains[0]
+          password=secrets.token_urlsafe(28)
+          status,raw,_=request(base+"/accounts","POST",{"address":address,"password":password})
+          if status not in (200,201):raise RuntimeError("mailbox creation failed HTTP "+str(status))
+          status,raw,_=request(base+"/token","POST",{"address":address,"password":password})
+          if status!=200:raise RuntimeError("mailbox authentication failed HTTP "+str(status))
+          token=json.loads(raw)["token"]
+          print("Disposable mailbox created:",address)
+          payload={"name":"John","email":address,"phone":"","message":"Hi, I'm John. I'm looking to get a quote for replacing six existing ceiling lights with LED downlights in my living room and kitchen. Could you let me know roughly what this would cost and when you might be available? Thanks, John."}
+          status,raw,headers=request("https://psailaelectrics.com.au/api/send-email","POST",payload)
+          print("Form POST status:",status)
+          print("Response content type:",headers.get("Content-Type"))
+          print("Response body (first 600 characters):",raw[:600])
+          print("CORS response:",headers.get("Access-Control-Allow-Origin","absent"))
+          if status<200 or status>=300:
+              print("Submission was not accepted; no successful delivery claim")
+          else:
+              print("Application accepted the request; actual mail delivery to recipient not verified")
+          for i in range(6):
+              time.sleep(10)
+              s,r,_=request(base+"/messages",token=token)
+              if s!=200:
+                  print("Mailbox polling HTTP:",s)
+                  break
+              messages=json.loads(r).get("hydra:member",[])
+              print("Mailbox poll",i+1,"messages:",len(messages))
+              if messages:
+                  for m in messages[:3]:
+                      print("Reply metadata:",json.dumps({"from":m.get("from",{}).get("address"),"subject":m.get("subject"),"createdAt":m.get("createdAt")}))
+                  break
+          print("Test complete; mailbox credentials intentionally not persisted")
+          PY
