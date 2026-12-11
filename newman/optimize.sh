@@ -22,7 +22,7 @@ web="$R/pwa-web"
 python3 "$R/build-pwa.py" "$web"
 test -s "$web/vnc.html" && test -s "$web/newman.webmanifest"
 echo "[2/4] Optimising scrcpy to fill the virtual display..."
-dims="$(xdpyinfo -display "$DISPLAY" | awk '/dimensions:/{print $2; exit}')"
+dims="$(xdpyinfo -display "$DISPLAY" | awk '/dimensions:/ && !found {print $2; found=1}')"
 width="${dims%x*}"; height="${dims#*x}"
 # Avoid a display mode change when it is already correct.
 size="$("$A" -s emulator-5554 shell -n wm size 9>&- </dev/null | tr -d '\r' | tail -n 1)"
@@ -83,6 +83,11 @@ curl -fsS http://127.0.0.1:6080/newman.webmanifest >/dev/null
 curl -fsS http://127.0.0.1:6080/newman-sw.js >/dev/null
 sudo -n service cloudflared status 9>&- </dev/null || sudo -n service cloudflared start 9>&- </dev/null
 echo "[4/4] Testing network connectivity..."
+# Re-enable the guest Wi-Fi interface only if it is disabled.
+if "$A" -s emulator-5554 shell -n cmd wifi status 9>&- </dev/null 2>/dev/null | grep -qi "Wi-Fi is disabled"; then
+  "$A" -s emulator-5554 shell -n svc wifi enable 9>&- </dev/null || true
+  sleep 5
+fi
 curl -fsS --max-time 8 -o /dev/null -w 'Host HTTPS: HTTP %{http_code}\n' https://connectivitycheck.gstatic.com/generate_204 || true
 "$A" -s emulator-5554 shell -n 'ip route; dumpsys connectivity | grep -m 3 VALIDATED' 9>&- </dev/null || true
 echo "Guest HTTP probe (204 indicates working guest internet):"
