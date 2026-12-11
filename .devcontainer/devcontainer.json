@@ -1,0 +1,9 @@
+{
+  "name": "Kali XFCE noVNC",
+  "build": {"dockerfile": "../kali-desktop/Dockerfile", "context": "../kali-desktop"},
+  "remoteUser": "kali",
+  "overrideCommand": true,
+  "forwardPorts": [6080],
+  "portsAttributes": {"6080": {"label": "Kali desktop", "visibility": "private", "onAutoForward": "openBrowser"}},
+  "postStartCommand": "bash -lc 'if [ -n \"\${VNC_PASSWORD:-}\" ]; then nohup /usr/local/bin/start-desktop >/tmp/kali-desktop.log 2>&1 </dev/null & fi'"
+}
