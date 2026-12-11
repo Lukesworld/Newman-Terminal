@@ -95,7 +95,7 @@ if ! window_ready; then
 fi
 echo "scrcpy window verified; starting VNC and WebSockify..."
 if ! pgrep -x x11vnc >/dev/null; then
-  nohup setsid x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
+  nohup setsid x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -skip_dups -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
 fi
 if ! curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null 2>&1; then
   nohup setsid websockify --web="$webroot" 127.0.0.1:6080 127.0.0.1:5901 >"$logs/web.log" 2>&1 </dev/null 9>&- &
