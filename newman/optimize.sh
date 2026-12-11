@@ -22,6 +22,9 @@ web="$R/pwa-web"
 python3 "$R/build-pwa.py" "$web"
 test -s "$web/vnc.html" && test -s "$web/newman.webmanifest"
 echo "[2/4] Optimising scrcpy to fill the virtual display..."
+"$A" -s emulator-5554 shell -n wm density 240 9>&- </dev/null
+"$A" -s emulator-5554 shell -n settings put secure show_ime_with_hard_keyboard 1 9>&- </dev/null
+"$A" -s emulator-5554 shell -n cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton 9>&- </dev/null || true
 dims="$(xdpyinfo -display "$DISPLAY" | awk '/dimensions:/ && !found {print $2; found=1}')"
 width="${dims%x*}"; height="${dims#*x}"
 # Avoid a display mode change when it is already correct.
