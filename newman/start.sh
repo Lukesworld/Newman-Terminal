@@ -58,9 +58,17 @@ for i in $(seq 1 90); do
   sleep 3
 done
 test "$ready" = 1 || { echo "Android did not finish booting"; exit 1; }
-"$adb" -s emulator-5554 shell -n wm size 720x1600 9>&- </dev/null
-"$adb" -s emulator-5554 shell -n wm density 320 9>&- </dev/null
+# Check the actual mapped window directly, not a pipefail-sensitive tree/grep pipeline.
+window_ready() {
+  local info
+  info="$(timeout 5 xwininfo -display "$DISPLAY" -name NewmanAndroid 2>/dev/null)" || return 1
+  [[ "$info" == *"Map State: IsViewable"* ]]
+}
 echo "Android booted; starting display services..."
+if ! window_ready; then
+  "$adb" -s emulator-5554 shell -n wm size 720x1600 9>&- </dev/null
+  "$adb" -s emulator-5554 shell -n wm density 320 9>&- </dev/null
+fi
 if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
   nohup setsid Xvfb "$DISPLAY" -screen 0 720x1600x24 -nolisten tcp >"$logs/native-display.log" 2>&1 </dev/null 9>&- &
 fi
@@ -70,14 +78,18 @@ if ! pgrep -x fluxbox >/dev/null; then
   nohup setsid fluxbox -display "$DISPLAY" >"$logs/native-wm.log" 2>&1 </dev/null 9>&- &
   sleep 2
 fi
-if ! pgrep -x scrcpy >/dev/null; then
-  nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --max-size=1600 --max-fps=30 --video-bit-rate=4M --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
+if ! window_ready; then
+  if ! pgrep -u "$(id -u)" -x scrcpy >/dev/null; then
+    nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
+  fi
+  for i in $(seq 1 30); do window_ready && break; sleep 1; done
 fi
-for i in $(seq 1 30); do
-  if xwininfo -root -tree -display "$DISPLAY" 2>/dev/null | grep -q NewmanAndroid; then break; fi
-  sleep 1
-done
-xwininfo -root -tree -display "$DISPLAY" | grep -q NewmanAndroid
+if ! window_ready; then
+  echo "scrcpy window is not visible; last scrcpy log:" >&2
+  tail -30 "$logs/native-scrcpy.log" >&2 || true
+  exit 1
+fi
+echo "scrcpy window verified; starting VNC and WebSockify..."
 if ! pgrep -x x11vnc >/dev/null; then
   nohup setsid x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
 fi
