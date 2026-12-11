@@ -63,6 +63,17 @@ for i in $(seq 1 90); do
 done
 test "$ready" = 1 || { echo "Android did not finish booting"; exit 1; }
 # Check the actual mapped window directly, not a pipefail-sensitive tree/grep pipeline.
+display_pids() {
+  local p
+  for p in $(pgrep -u "$(id -u)" -x "$1" || true); do
+    if [[ -r "/proc/$p/environ" ]] &&
+       tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -Fx "DISPLAY=$DISPLAY" >/dev/null; then
+      printf '%s\n' "$p"
+    fi
+  done
+  return 0
+}
+display_running() { [[ -n "$(display_pids "$1")" ]]; }
 window_ready() {
   local info
   info="$(timeout 5 xwininfo -display "$DISPLAY" -name NewmanAndroid 2>/dev/null)" || return 1
@@ -80,12 +91,12 @@ if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
 fi
 for i in $(seq 1 20); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 1; done
 xdpyinfo -display "$DISPLAY" >/dev/null
-if ! pgrep -x fluxbox >/dev/null; then
+if ! display_running fluxbox; then
   nohup setsid fluxbox -display "$DISPLAY" >"$logs/native-wm.log" 2>&1 </dev/null 9>&- &
   sleep 2
 fi
 if ! window_ready; then
-  if ! pgrep -u "$(id -u)" -x scrcpy >/dev/null; then
+  if ! display_running scrcpy; then
     nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --always-on-top --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --keyboard=sdk --raw-key-events --no-key-repeat --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
   fi
   for i in $(seq 1 30); do window_ready && break; sleep 1; done
@@ -96,7 +107,7 @@ if ! window_ready; then
   exit 1
 fi
 echo "scrcpy window verified; starting VNC and WebSockify..."
-if ! pgrep -x x11vnc >/dev/null; then
+if ! ss -lntH "sport = :5901" | grep LISTEN >/dev/null; then
   nohup setsid x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -skip_dups -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
 fi
 if ! curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null 2>&1; then
