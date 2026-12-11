@@ -36,7 +36,7 @@ window_ready() {
 }
 launch() {
   nohup setsid "$S" -s emulator-5554 --window-title=NewmanAndroid --window-borderless \
-    --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --no-audio \
+    --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --keyboard=sdk --raw-key-events --no-key-repeat --no-audio \
     "$@" >"$R/logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
   for i in $(seq 1 20); do window_ready && return 0; sleep 1; done
   return 1
