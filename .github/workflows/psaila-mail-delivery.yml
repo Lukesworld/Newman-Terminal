@@ -30,7 +30,8 @@ jobs:
           base="https://api.mail.tm"
           status,raw,_=request(base+"/domains")
           if status!=200:raise RuntimeError("mailbox provider unavailable: HTTP "+str(status))
-          domains=json.loads(raw).get("hydra:member",[])
+          parsed=json.loads(raw)
+          domains=parsed if isinstance(parsed,list) else parsed.get("hydra:member",[])
           domains=[d["domain"] for d in domains if d.get("isActive",True)]
           if not domains:raise RuntimeError("no disposable domains")
           address="john."+secrets.token_hex(6)+"@"+domains[0]
