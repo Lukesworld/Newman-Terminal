@@ -1,0 +1,19 @@
+name: Psaila email form payload inspection
+on:
+  push:
+    branches: [kali-novnc-desktop]
+    paths: [.github/workflows/psaila-email-inspect.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect published form request shape
+        run: |
+          python3 - <<'PY'
+          import urllib.request,re
+          s=urllib.request.urlopen("https://psailaelectrics.com.au/assets/index-BWdDMphj.js",timeout=15).read().decode()
+          for m in list(re.finditer(re.escape("/api/send-email"),s))[:3]:
+              print("API call context:",s[max(0,m.start()-1300):m.end()+650])
+          PY
