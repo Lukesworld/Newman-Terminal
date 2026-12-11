@@ -10,6 +10,10 @@ export XDG_RUNTIME_DIR="/tmp/newman-runtime-$(id -u)"
 export SDL_VIDEODRIVER=x11
 remote="$HOME/android-remote"
 logs="$remote/logs"
+webroot=/usr/share/novnc
+if [[ -s "$remote/pwa-web/newman.webmanifest" && -s "$remote/pwa-web/vnc.html" ]]; then
+  webroot="$remote/pwa-web"
+fi
 adb="$ANDROID_HOME/platform-tools/adb"
 emulator="$ANDROID_HOME/emulator/emulator"
 scrcpy="$remote/scrcpy-linux-x86_64-v5.0.1/scrcpy"
@@ -80,7 +84,7 @@ if ! pgrep -x fluxbox >/dev/null; then
 fi
 if ! window_ready; then
   if ! pgrep -u "$(id -u)" -x scrcpy >/dev/null; then
-    nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
+    nohup setsid "$scrcpy" -s emulator-5554 --window-title=NewmanAndroid --window-borderless --window-x=0 --window-y=0 --window-width=720 --window-height=1600 --always-on-top --render-driver=software --max-size=1280 --max-fps=30 --video-bit-rate=3M --no-audio >"$logs/native-scrcpy.log" 2>&1 </dev/null 9>&- &
   fi
   for i in $(seq 1 30); do window_ready && break; sleep 1; done
 fi
@@ -93,11 +97,11 @@ echo "scrcpy window verified; starting VNC and WebSockify..."
 if ! pgrep -x x11vnc >/dev/null; then
   nohup setsid x11vnc -display "$DISPLAY" -localhost -forever -shared -rfbauth "$remote/vnc.pass" -rfbport 5901 -nocursor -norepeat -wait 10 -defer 10 >"$logs/native-vnc.log" 2>&1 </dev/null 9>&- &
 fi
-if ! curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null; then
-  nohup setsid websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901 >"$logs/web.log" 2>&1 </dev/null 9>&- &
+if ! curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null 2>&1; then
+  nohup setsid websockify --web="$webroot" 127.0.0.1:6080 127.0.0.1:5901 >"$logs/web.log" 2>&1 </dev/null 9>&- &
 fi
-for i in $(seq 1 20); do curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null && break; sleep 1; done
-curl -fsS --max-time 5 http://127.0.0.1:6080/vnc.html >/dev/null
+for i in $(seq 1 20); do curl -fsS --max-time 3 http://127.0.0.1:6080/vnc.html >/dev/null 2>&1 && break; sleep 1; done
+curl -fsS --max-time 5 http://127.0.0.1:6080/vnc.html >/dev/null 2>&1
 python3 - <<'PY'
 import socket
 with socket.create_connection(("127.0.0.1",5901),5) as s:
