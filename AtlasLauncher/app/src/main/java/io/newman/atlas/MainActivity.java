@@ -1,59 +1,62 @@
 package io.newman.atlas;
 
-import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.*;
 import android.app.admin.DevicePolicyManager;
-import android.app.role.RoleManager;
 import android.content.*;
-import android.content.pm.ResolveInfo;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.media.AudioManager;
 import android.net.Uri;
-import android.os.*;
+import android.os.Bundle;
 import android.provider.Settings;
-import android.text.*;
 import android.view.*;
 import android.widget.*;
-import java.util.*;
 
 public final class MainActivity extends Activity {
-    private Prefs prefs; private LinearLayout root,body; private ScrollView scroll; private String page="Home"; private String query="";
-    private int bg, panel, fg, muted, accent; private final ArrayList<ResolveInfo> apps=new ArrayList<>();
-    private final BroadcastReceiver changes=new BroadcastReceiver(){public void onReceive(Context c,Intent i){loadApps();if(page.equals("Home")) render();}};
-    @Override public void onCreate(Bundle state){super.onCreate(state);prefs=new Prefs(this);loadApps();IntentFilter filter=new IntentFilter();filter.addAction(Intent.ACTION_PACKAGE_ADDED);filter.addAction(Intent.ACTION_PACKAGE_REMOVED);filter.addAction(Intent.ACTION_PACKAGE_CHANGED);filter.addDataScheme("package");if(Build.VERSION.SDK_INT>=33) registerReceiver(changes,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,filter);render();}
-    @Override protected void onResume(){super.onResume();if(prefs!=null && page.equals("Admin"))render();}
-    @Override protected void onDestroy(){try{unregisterReceiver(changes);}catch(Exception ignored){}super.onDestroy();}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);page="Home";query="";render();}
-    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-    private void colors(){boolean light=prefs.bool("light",false);bg=light?0xFFF2F5F4:0xFF11161C;panel=light?0xFFFFFFFF:0xFF202A32;fg=light?0xFF162327:0xFFF2F7F6;muted=light?0xFF536568:0xFFA4B4BD;accent=prefs.integer("accent",0xFF9DE7D3);if(light&&accent==0xFF9DE7D3)accent=0xFF126B59;}
-    private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
-    private void title(String s){TextView t=text(s,22,fg);t.setTypeface(null,Typeface.BOLD);t.setPadding(0,dp(20),0,dp(10));body.addView(t);}
-    private void note(String s){TextView t=text(s,14,muted);t.setPadding(0,dp(3),0,dp(9));body.addView(t);}
-    private Button button(String name,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextColor(fg);b.setTextSize(14);b.setMinHeight(dp(48));b.setBackground(shape(panel,16));b.setOnClickListener(v->r.run());return b;}
-    private void action(String name,Runnable r){Button b=button(name,r);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(54));lp.bottomMargin=dp(8);body.addView(b,lp);}
-    private void row(String[] names,Runnable[] rs){LinearLayout l=new LinearLayout(this);for(int i=0;i<names.length;i++){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(54),1);p.setMargins(dp(3),dp(3),dp(3),dp(3));l.addView(button(names[i],rs[i]),p);}body.addView(l);}
-    private void render(){colors();root=vertical();root.setBackgroundColor(bg);root.setPadding(dp(16),0,dp(16),0);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(prefs.bool("light",false)?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);root.setOnApplyWindowInsetsListener((v,i)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16)+in.left,in.top,dp(16)+in.right,in.bottom);}else{v.setPadding(dp(16),0,dp(16),0);}return i;});
-        TextView brand=text("ATLAS  /  "+page.toUpperCase(Locale.ROOT),14,accent);brand.setTypeface(null,Typeface.BOLD);brand.setPadding(0,dp(14),0,dp(12));root.addView(brand);
-        scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,0,0,dp(18));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(page.equals("Home"))home();else if(page.equals("Intents"))intents();else if(page.equals("Admin"))admin();else customize();
-        LinearLayout nav=new LinearLayout(this);for(String tab:new String[]{"Home","Intents","Admin","Style"}){Button b=button(tab,()->{page=tab;render();});if(page.equals(tab))b.setTextColor(accent);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(50),1);p.setMargins(dp(2),dp(4),dp(2),dp(6));nav.addView(b,p);}root.addView(nav);setContentView(root);}
-    private void loadApps(){apps.clear();Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);apps.addAll(getPackageManager().queryIntentActivities(i,0));apps.sort(Comparator.comparing(a->a.loadLabel(getPackageManager()).toString(),String.CASE_INSENSITIVE_ORDER));}
-    private String id(ResolveInfo a){return new ComponentName(a.activityInfo.packageName,a.activityInfo.name).flattenToString();}
-    private void launch(ResolveInfo a){open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(new ComponentName(a.activityInfo.packageName,a.activityInfo.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));}
-    private void home(){TextView hero=text("Your space.",36,fg);hero.setTypeface(null,Typeface.BOLD);body.addView(hero);note("Apps, actions and settings in one place.");EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(fg);search.setHintTextColor(muted);search.setHint("Search apps");search.setText(query);search.setContentDescription("Search installed applications");body.addView(search);LinearLayout grid=vertical();body.addView(grid);drawApps(grid);search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();drawApps(grid);}public void afterTextChanged(Editable e){}});}
-    private void drawApps(LinearLayout grid){grid.removeAllViews();List<ResolveInfo> list=new ArrayList<>(apps);Set<String> fav=prefs.favorites();list.sort(Comparator.comparing(a->!fav.contains(id(a))));int columns=IntentRules.columns(prefs.integer("columns",4));int count=0;LinearLayout line=null;for(ResolveInfo a:list){String label=a.loadLabel(getPackageManager()).toString();String q=IntentRules.query(query);if(!IntentRules.query(label+" "+a.activityInfo.packageName).contains(q))continue;if(count%columns==0){line=new LinearLayout(this);grid.addView(line);}LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(12),dp(2),dp(8));ImageView icon=new ImageView(this);icon.setImageDrawable(a.loadIcon(getPackageManager()));cell.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView t=text((fav.contains(id(a))?"★ ":"")+label,12,fg);t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);cell.addView(t,new LinearLayout.LayoutParams(-1,dp(38)));cell.setContentDescription(label);cell.setOnClickListener(v->launch(a));cell.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(label).setItems(new String[]{fav.contains(id(a))?"Remove favorite":"Add favorite","App information"},(d,w)->{if(w==0){prefs.toggle(id(a));drawApps(grid);}else open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.activityInfo.packageName)));}).show();return true;});line.addView(cell,new LinearLayout.LayoutParams(0,-2,1));count++;}if(line!=null&&count%columns!=0)for(int j=count%columns;j<columns;j++)line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));if(count==0)grid.addView(text("No matching applications",15,muted));}
-    private void open(Intent i){try{startActivity(i);}catch(ActivityNotFoundException|SecurityException e){Toast.makeText(this,"Unavailable or restricted by Android",Toast.LENGTH_LONG).show();}}
-    private void settings(String a){open(new Intent(a));}
-    private void intents(){title("Action console");note("Open supported Android activities and links. Android enforces each target's permissions.");EditText uri=new EditText(this);uri.setHint("https://example.com");uri.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);uri.setTextColor(fg);uri.setHintTextColor(muted);body.addView(uri);action("Open web link",()->{String s=uri.getText().toString().trim();if(IntentRules.validWeb(s))open(new Intent(Intent.ACTION_VIEW,Uri.parse(s)));else toast("Enter a valid HTTP or HTTPS URL");});title("System shortcuts");String[][] shortcuts={{"Wi-Fi",Settings.ACTION_WIFI_SETTINGS},{"Bluetooth",Settings.ACTION_BLUETOOTH_SETTINGS},{"Network",Settings.ACTION_WIRELESS_SETTINGS},{"Battery",Settings.ACTION_BATTERY_SAVER_SETTINGS},{"Display",Settings.ACTION_DISPLAY_SETTINGS},{"Sound",Settings.ACTION_SOUND_SETTINGS},{"Storage",Settings.ACTION_INTERNAL_STORAGE_SETTINGS},{"Applications",Settings.ACTION_APPLICATION_SETTINGS},{"Accessibility",Settings.ACTION_ACCESSIBILITY_SETTINGS},{"Developer settings",Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS},{"System settings",Settings.ACTION_SETTINGS}};for(String[] s:shortcuts)action(s[0],()->settings(s[1]));}
-    private DevicePolicyManager dpm(){return getSystemService(DevicePolicyManager.class);}private ComponentName receiver(){return new ComponentName(this,AtlasAdmin.class);}
-    private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_SHORT).show();}
-    private void admin(){title("Capability center");RoleManager rm=getSystemService(RoleManager.class);boolean home=rm!=null&&rm.isRoleHeld(RoleManager.ROLE_HOME);note("Default home  ·  "+(home?"Active":"Not selected"));action("Set default launcher",()->{if(rm!=null&&rm.isRoleAvailable(RoleManager.ROLE_HOME)&&!rm.isRoleHeld(RoleManager.ROLE_HOME))startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME),1);else settings(Settings.ACTION_HOME_SETTINGS);});note("Accessibility  ·  "+(AtlasAccessibility.connected()?"Connected":"Not enabled"));action("Configure accessibility",()->settings(Settings.ACTION_ACCESSIBILITY_SETTINGS));note("Device administrator  ·  "+(dpm().isAdminActive(receiver())?"Active":"Not enabled"));action("Enable device lock permission",()->open(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,receiver()).putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,"Allows you to lock your own device from Atlas.")));action("Lock screen",()->{if(dpm().isAdminActive(receiver())){try{dpm().lockNow();}catch(SecurityException e){toast("Lock restricted by Android");}}else toast("Enable device administrator first");});action("Remove Atlas device administrator",()->{if(dpm().isAdminActive(receiver()))try{dpm().removeActiveAdmin(receiver());render();}catch(SecurityException e){toast("Administrator removal restricted");}});note("Device owner  ·  "+(dpm().isDeviceOwnerApp(getPackageName())?"Provisioned":"Not provisioned"));note("Owner status requires authorized Android enterprise provisioning. Atlas does not override existing policies or obtain root.");title("Device controls");note("Write system settings  ·  "+(Settings.System.canWrite(this)?"Granted":"Not granted"));action("Grant brightness control",()->open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName()))));SeekBar brightness=new SeekBar(this);brightness.setMax(255);brightness.setProgress(Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128));body.addView(text("Brightness",15,fg));body.addView(brightness);brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean user){if(!user)return;WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=Math.max(.02f,v/255f);getWindow().setAttributes(p);if(Settings.System.canWrite(MainActivity.this))try{Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,v);}catch(SecurityException ignored){}}});AudioManager a=getSystemService(AudioManager.class);SeekBar volume=new SeekBar(this);volume.setMax(a.getStreamMaxVolume(AudioManager.STREAM_MUSIC));volume.setProgress(a.getStreamVolume(AudioManager.STREAM_MUSIC));body.addView(text("Media volume",15,fg));body.addView(volume);volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean user){if(user)try{a.setStreamVolume(AudioManager.STREAM_MUSIC,v,0);}catch(SecurityException ignored){}}});row(new String[]{"Back","Recents","Alerts"},new Runnable[]{()->global(1),()->global(3),()->global(4)});}
-    private void global(int a){if(!AtlasAccessibility.action(a))toast("Action unavailable; check accessibility service");}
-    private void toggle(String label,String key){Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(fg);sw.setChecked(prefs.bool(key,false));sw.setMinHeight(dp(52));sw.setOnCheckedChangeListener((v,b)->{prefs.put(key,b);if(key.equals("light"))render();});body.addView(sw);}
-    private void customize(){title("Appearance");toggle("Light theme","light");note("Accent palette");row(new String[]{"Mint","Ocean","Lavender"},new Runnable[]{()->{prefs.put("accent",0xFF9DE7D3);render();},()->{prefs.put("accent",0xFF67B8F0);render();},()->{prefs.put("accent",0xFFBDA6FF);render();}});note("App grid columns");row(new String[]{"3","4","5","6"},new Runnable[]{()->columns(3),()->columns(4),()->columns(5),()->columns(6)});title("Navigation overlay");toggle("Show optional floating navigation","bubble");toggle("Place on left edge","bubble_side");note("The overlay requires accessibility permission. It is off by default and can be hidden at any time.");action("Accessibility settings",()->settings(Settings.ACTION_ACCESSIBILITY_SETTINGS));title("About");note("Atlas 1.0 · Native Android · No account or network access required.");}
-    private void columns(int n){prefs.put("columns",n);toast("Grid updated: "+n+" columns");}
+    private Prefs p;private AtlasUI ui;private LinearLayout body;
+    @Override public void onCreate(Bundle state){super.onCreate(state);p=new Prefs(this);}
+    @Override public void onResume(){super.onResume();render();}
+    private void open(String a){AtlasCommands.open(this,new Intent(a));}
+    private void appSettings(String a){AtlasCommands.open(this,new Intent(a,Uri.parse("package:"+getPackageName())));}
+    private void surface(String mode){startActivity(new Intent(this,SurfaceActivity.class).putExtra("mode",mode));}
+    private void render(){
+        ui=new AtlasUI(this);LinearLayout root=ui.column();root.setBackgroundColor(0xFF101215);
+        root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(ui.dp(22)+i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop()+ui.dp(12),ui.dp(22)+i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom()+ui.dp(12));return i;});
+        TextView brand=ui.text("A T L A S",12,ui.accent);root.addView(brand);root.addView(ui.heading("Your phone,\nyour gestures.",34));
+        ui.note(root,"A quiet control layer for your existing launcher.");
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=ui.column();sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        ui.label(body,"STATUS");
+        ui.note(body,AtlasAccessibility.connected()?"Navigation service connected":"Enable the Atlas accessibility service to show the handle.");
+        ui.action(body,"Accessibility settings",()->open(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        ui.row(body,new String[]{"Command centre","Try voice"},new Runnable[]{()->surface("panel"),()->surface("voice")});
+        ui.action(body,"Choose your original home launcher",()->open(Settings.ACTION_HOME_SETTINGS));
+        ui.label(body,"GESTURE HANDLE");
+        toggle("Enable bottom handle","bar_enabled",true);toggle("Haptic feedback","bar_haptics",true);
+        slider("Idle visibility (%)","bar_opacity",0,100,20);slider("Touch width (dp)","bar_width",64,320,168);
+        slider("Touch height (dp)","bar_height",24,56,32);slider("Bottom offset (dp)","bar_offset",0,100,8);
+        ui.note(body,"0% visibility hides the mark, not its touch region. Native navigation stays available beneath or beside it.");
+        ui.label(body,"GESTURE MAPPING");
+        mapping("Single tap","bar_tap","voice");mapping("Double tap","bar_double","panel");mapping("Long press","bar_hold","assistant");
+        mapping("Swipe left","bar_left","back");mapping("Swipe right","bar_right","recents");mapping("Swipe up","bar_up","home");
+        mapping("Swipe up slowly","bar_up_hold","recents");mapping("Swipe down","bar_down","notifications");
+        ui.label(body,"APPEARANCE");
+        ui.row(body,new String[]{"Mint","Ice","Lilac"},new Runnable[]{()->color(0xFFA8DCCF),()->color(0xFFA8C7FA),()->color(0xFFD7B6F4)});
+        ui.label(body,"VOICE & PERMISSIONS");
+        toggle("Allow system speech service if offline recognition is unavailable","voice_network",false);
+        ui.note(body,"Atlas only listens when requested. The system recognizer may process speech online if this fallback is enabled.");
+        ui.action(body,"Atlas app permissions",()->appSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
+        ui.action(body,"Grant brightness control",()->appSettings(Settings.ACTION_MANAGE_WRITE_SETTINGS));
+        DevicePolicyManager d=getSystemService(DevicePolicyManager.class);ComponentName admin=new ComponentName(this,AtlasAdmin.class);
+        ui.note(body,"Device administrator: "+(d!=null&&d.isAdminActive(admin)?"active":"not active")+" · Owner: "+(d!=null&&d.isDeviceOwnerApp(getPackageName())?"provisioned":"not provisioned"));
+        ui.action(body,"Enable optional device lock administrator",()->AtlasCommands.open(this,new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,admin)));
+        ui.action(body,"Remove Atlas administrator",()->{try{if(d!=null&&d.isAdminActive(admin))d.removeActiveAdmin(admin);}catch(SecurityException e){AtlasCommands.toast(this,"Restricted by policy");}render();});
+        ui.note(body,"Atlas 2.0 • Public Android APIs only. Android retains the system navigation bar and permission controls.");
+    }
+    private void color(int c){p.put("accent",c);render();}
+    private void toggle(String title,String key,boolean def){Switch s=new Switch(this);s.setText(title);s.setTextColor(ui.ink);s.setChecked(p.bool(key,def));s.setMinHeight(ui.dp(48));s.setOnCheckedChangeListener((v,b)->p.put(key,b));body.addView(s);}
+    private void slider(String title,String key,int min,int max,int def){
+        TextView t=ui.text(title+": "+p.integer(key,def),14,ui.ink);body.addView(t);SeekBar s=new SeekBar(this);s.setMax(max-min);s.setProgress(p.integer(key,def)-min);body.addView(s);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar v){}public void onProgressChanged(SeekBar v,int n,boolean user){t.setText(title+": "+(n+min));}public void onStopTrackingTouch(SeekBar v){p.put(key,v.getProgress()+min);}});
+    }
+    private void mapping(String title,String key,String def){
+        ui.action(body,title+"  ·  "+p.str(key,def),()->{String[] opts={"voice","panel","assistant","home","back","recents","notifications","quick settings","screenshot","lock screen","volume up","volume down","split screen"};
+            new AlertDialog.Builder(this).setTitle(title).setItems(opts,(d,i)->{p.put(key,opts[i]);render();}).setNegativeButton("Cancel",null).show();});
+    }
 }

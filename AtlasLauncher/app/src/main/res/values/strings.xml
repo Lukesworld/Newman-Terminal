@@ -1,1 +1,1 @@
-<resources><string name="accessibility_description">Optional navigation buttons for Back, Home, Recents, notifications and quick settings. Atlas does not read screen contents or type on your behalf. Controls run only when you tap them.</string></resources>
+<resources><string name="app_name">Atlas</string><string name="accessibility_description">Optional bottom gesture handle with voice shortcuts and Android navigation. Does not read screen contents. Enable only on your own device; disable at any time in Accessibility settings.</string></resources>
