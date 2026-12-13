@@ -23,7 +23,7 @@ final class AtlasCommands {
         {"Developer options",Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS},{"Date and time",Settings.ACTION_DATE_SETTINGS},
         {"Language",Settings.ACTION_LOCALE_SETTINGS},{"Keyboard",Settings.ACTION_INPUT_METHOD_SETTINGS},{"About phone",Settings.ACTION_DEVICE_INFO_SETTINGS},
         {"VPN",Settings.ACTION_VPN_SETTINGS},{"NFC",Settings.ACTION_NFC_SETTINGS},{"Accounts",Settings.ACTION_SYNC_SETTINGS},
-        {"Do not disturb",Settings.ACTION_ZEN_MODE_SETTINGS},{"Notification access",Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS},
+        {"Do not disturb access",Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS},{"Notification access",Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS},
         {"Overlay permission",Settings.ACTION_MANAGE_OVERLAY_PERMISSION},{"Write settings",Settings.ACTION_MANAGE_WRITE_SETTINGS}
     };
     static String norm(String s){return s==null?"":s.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");}
