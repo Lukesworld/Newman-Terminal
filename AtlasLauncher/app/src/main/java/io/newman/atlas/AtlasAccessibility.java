@@ -66,7 +66,7 @@ public final class AtlasAccessibility extends AccessibilityService implements Sh
     private void openSurface(String mode){
         if(!unlocked())return;
         try{startActivity(new Intent(this,SurfaceActivity.class).putExtra("mode",mode).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
-        catch(RuntimeException e){android.widget.Toast.makeText(this,"Atlas surface unavailable",0).show();}
+        catch(RuntimeException e){android.widget.Toast.makeText(this,"Atlas surface unavailable",android.widget.Toast.LENGTH_SHORT).show();}
     }
     private void dispatch(String key,String fallback){
         if(!unlocked())return;
@@ -78,7 +78,7 @@ public final class AtlasAccessibility extends AccessibilityService implements Sh
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float sx,sy;private long started,lastTap;
         private boolean moved,held,down;
-        private final Runnable single=()->{lastTap=0;dispatch("bar_tap","voice");};
+        private Runnable single=()->{};
         private final Runnable hold=()->{if(down&&!moved){held=true;handler.removeCallbacks(single);lastTap=0;feedback();dispatch("bar_hold","assistant");}};
         Handle(){super(AtlasAccessibility.this);setClickable(true);setFocusable(true);setContentDescription("Atlas navigation. Tap for voice, double tap for command centre, hold for assistant, swipe to navigate.");setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
         void cancel(){handler.removeCallbacks(single);handler.removeCallbacks(hold);down=false;}
@@ -113,7 +113,7 @@ public final class AtlasAccessibility extends AccessibilityService implements Sh
                         else dispatch("bar_down","notifications");
                     }else if(!moved){
                         if(lastTap!=0&&now-lastTap<330){handler.removeCallbacks(single);lastTap=0;feedback();dispatch("bar_double","panel");}
-                        else{lastTap=now;handler.removeCallbacks(single);handler.postDelayed(single,330);}
+                        else{lastTap=now;handler.removeCallbacks(single);single=()->{lastTap=0;performClick();};handler.postDelayed(single,330);}
                     }else{handler.removeCallbacks(single);lastTap=0;}
                     return true;
                 case MotionEvent.ACTION_CANCEL:cancel();lastTap=0;invalidate();return true;

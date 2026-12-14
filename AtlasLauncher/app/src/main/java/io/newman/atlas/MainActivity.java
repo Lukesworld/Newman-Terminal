@@ -52,8 +52,8 @@ public final class MainActivity extends Activity {
     private void color(int c){p.put("accent",c);render();}
     private void toggle(String title,String key,boolean def){Switch s=new Switch(this);s.setText(title);s.setTextColor(ui.ink);s.setChecked(p.bool(key,def));s.setMinHeight(ui.dp(48));s.setOnCheckedChangeListener((v,b)->p.put(key,b));body.addView(s);}
     private void slider(String title,String key,int min,int max,int def){
-        TextView t=ui.text(title+": "+p.integer(key,def),14,ui.ink);body.addView(t);SeekBar s=new SeekBar(this);s.setMax(max-min);s.setProgress(p.integer(key,def)-min);body.addView(s);
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar v){}public void onProgressChanged(SeekBar v,int n,boolean user){t.setText(title+": "+(n+min));}public void onStopTrackingTouch(SeekBar v){p.put(key,v.getProgress()+min);}});
+        TextView t=ui.text(getString(R.string.slider_value,title,p.integer(key,def)),14,ui.ink);body.addView(t);SeekBar s=new SeekBar(this);s.setMax(max-min);s.setProgress(p.integer(key,def)-min);body.addView(s);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar v){}public void onProgressChanged(SeekBar v,int n,boolean user){t.setText(getString(R.string.slider_value,title,n+min));}public void onStopTrackingTouch(SeekBar v){p.put(key,v.getProgress()+min);}});
     }
     private void mapping(String title,String key,String def){
         ui.action(body,title+"  ·  "+p.str(key,def),()->{String[] opts={"voice","panel","assistant","home","back","recents","notifications","quick settings","screenshot","lock screen","volume up","volume down","split screen"};

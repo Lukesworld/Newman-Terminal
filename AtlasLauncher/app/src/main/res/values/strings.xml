@@ -1,1 +1,13 @@
-<resources><string name="app_name">Atlas</string><string name="accessibility_description">Optional bottom gesture handle with voice shortcuts and Android navigation. Does not read screen contents. Enable only on your own device; disable at any time in Accessibility settings.</string></resources>
+<resources><string name="app_name">Atlas</string><string name="accessibility_description">Optional bottom gesture handle with voice shortcuts and Android navigation. Does not read screen contents. Enable only on your own device; disable at any time in Accessibility settings.</string>
+    <string name="voice_offline_unavailable">Offline recognizer unavailable. Enable optional system speech fallback in Atlas settings.</string>
+    <string name="voice_no_recognizer">No speech recognizer installed</string>
+    <string name="voice_unavailable">Speech service unavailable. Type a command or retry.</string>
+    <string name="voice_denied">Microphone permission denied. Type a command.</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_recognising">Recognising…</string>
+    <string name="voice_no_command">No command received</string>
+    <string name="voice_local">Listening on-device…</string>
+    <string name="voice_system">Listening via system speech…</string>
+    <string name="voice_error">No command received. Tap Listen to retry (%1$d).</string>
+    <string name="slider_value">%1$s: %2$d</string>
+</resources>

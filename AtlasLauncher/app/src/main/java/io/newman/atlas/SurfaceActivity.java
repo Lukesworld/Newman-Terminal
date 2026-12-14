@@ -99,22 +99,22 @@ public final class SurfaceActivity extends Activity implements RecognitionListen
         Prefs p=new Prefs(this);
         try{
             boolean local=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
-            if(!local&&!p.bool("voice_network",false)){status.setText("Offline recognizer unavailable. Enable optional system speech fallback in Atlas settings.");return;}
-            if(!local&&!SpeechRecognizer.isRecognitionAvailable(this)){status.setText("No speech recognizer installed");return;}
+            if(!local&&!p.bool("voice_network",false)){status.setText(R.string.voice_offline_unavailable);return;}
+            if(!local&&!SpeechRecognizer.isRecognitionAvailable(this)){status.setText(R.string.voice_no_recognizer);return;}
             stopSpeech();speech=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(this):SpeechRecognizer.createSpeechRecognizer(this);
             speech.setRecognitionListener(this);Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
             if(local)i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-            started=true;status.setText(local?"Listening on-device…":"Listening via system speech…");speech.startListening(i);
-        }catch(RuntimeException e){stopSpeech();status.setText("Speech service unavailable. Type a command or retry.");}
+            started=true;status.setText(local?R.string.voice_local:R.string.voice_system);speech.startListening(i);
+        }catch(RuntimeException e){stopSpeech();status.setText(R.string.voice_unavailable);}
     }
-    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==12){requested=false;if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)handler.postDelayed(()->begin(),200);else if(status!=null)status.setText("Microphone permission denied. Type a command.");}}
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==12){requested=false;if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)handler.postDelayed(()->begin(),200);else if(status!=null)status.setText(R.string.voice_denied);}}
     @Override public void onReadyForSpeech(Bundle b){}
-    @Override public void onBeginningOfSpeech(){status.setText("Listening…");}
+    @Override public void onBeginningOfSpeech(){status.setText(R.string.voice_listening);}
     @Override public void onRmsChanged(float rms){}
     @Override public void onBufferReceived(byte[] b){}
-    @Override public void onEndOfSpeech(){status.setText("Recognising…");}
-    @Override public void onError(int e){started=false;if(status!=null)status.setText("No command received. Tap Listen to retry ("+e+").");}
-    @Override public void onResults(Bundle b){started=false;ArrayList<String> r=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(r!=null&&!r.isEmpty()){command.setText(r.get(0));run(r.get(0));}else status.setText("No command received");}
+    @Override public void onEndOfSpeech(){status.setText(R.string.voice_recognising);}
+    @Override public void onError(int e){started=false;if(status!=null)status.setText(getString(R.string.voice_error,e));}
+    @Override public void onResults(Bundle b){started=false;ArrayList<String> r=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(r!=null&&!r.isEmpty()){command.setText(r.get(0));run(r.get(0));}else status.setText(R.string.voice_no_command);}
     @Override public void onPartialResults(Bundle b){ArrayList<String> r=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(r!=null&&!r.isEmpty())command.setText(r.get(0));}
     @Override public void onEvent(int t,Bundle b){}
 }
