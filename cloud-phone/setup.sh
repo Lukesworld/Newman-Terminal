@@ -180,7 +180,7 @@ provision() (
   done
   echo "== Pixel-style launcher (Lawnchair 15) =="
   if curl -fsSL --retry 2 'https://api.github.com/repos/LawnchairLauncher/lawnchair/releases?per_page=50' -o "$W/releases.json"; then
-    URL="$(jq -r '[.[]|select(.draft==false and (.tag_name|test("^(v|lawnchair-)?15([.\\\\-]|$)";"i")))|.assets[]|select(.name|test("\\\.apk$";"i"))|select(.name|test("quick|arm64|debug";"i")|not)|.browser_download_url][0] // empty' "$W/releases.json")"
+    URL="$(jq -r '[.[]|select(.draft==false and (.tag_name|test("^(v|lawnchair-)?15([.-]|$)";"i")))|.assets[]|select(.name|test("[.]apk$";"i"))|select(.name|test("quick|arm64|debug";"i")|not)|.browser_download_url][0] // empty' "$W/releases.json")"
     if [[ -n "$URL" ]] && curl -fsSL --retry 2 "$URL" -o "$W/lawnchair.apk" && "$BT/apksigner" verify "$W/lawnchair.apk"; then
       PKG="$("$BT/aapt2" dump badging "$W/lawnchair.apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
       if [[ "$PKG" == app.lawnchair* || "$PKG" == ch.deletescape.lawnchair* ]] && install_apk "$W/lawnchair.apk" "$PKG"; then
