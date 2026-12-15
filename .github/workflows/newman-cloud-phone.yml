@@ -1,0 +1,53 @@
+name: NewmanAndroid APK
+on:
+  push:
+    branches: [newman-cloud-phone]
+    paths: ['cloud-phone/client/**', '.github/workflows/newman-cloud-phone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build with official Android Gradle plugin
+        run: gradle -p cloud-phone/client --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Validate and stage signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist
+          cp cloud-phone/client/app/build/outputs/apk/debug/app-debug.apk dist/NewmanAndroid.apk
+          unzip -tq dist/NewmanAndroid.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/NewmanAndroid.apk
+          "$BT/zipalign" -c -P 16 -v 4 dist/NewmanAndroid.apk
+          "$BT/aapt2" dump badging dist/NewmanAndroid.apk | tee dist/package.txt
+          grep -F "package: name='io.newman.cloudphone'" dist/package.txt
+          (cd dist && sha256sum NewmanAndroid.apk > SHA256SUMS)
+      - name: Install on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: adb install --no-incremental dist/NewmanAndroid.apk && adb shell am start -W -n io.newman.cloudphone/.MainActivity && adb shell pidof io.newman.cloudphone
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NewmanAndroid-verified
+          path: dist/
+          if-no-files-found: error
