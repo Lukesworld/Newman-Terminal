@@ -36,28 +36,7 @@ with zipfile.ZipFile(src) as original, zipfile.ZipFile(w/'unsigned.apk') as patc
     ids=[int(m.group(1) or 1) for n in names if (m:=re.fullmatch(r'classes(\d*)\.dex',n))]
     for info in original.infolist():
         n=info.filename
-        if re.match(r'^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))"$BT/zipalign" -P 16 -f 4 "$WORK/merged.apk" "$WORK/aligned.apk"
-KEYSTORE="${KEYSTORE:-$HOME/.android/dev-keyboard-upgrade.jks}"
-mkdir -p "$(dirname "$KEYSTORE")"
-if [[ ! -f "$KEYSTORE" ]]; then
-  keytool -genkeypair -keystore "$KEYSTORE" -storepass android -keypass android -alias keyboard -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Dev Keyboard Test"
-fi
-APK="$OUT/dev-keyboard-rebuild-v2.apk"
-"$BT/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks "$KEYSTORE" --ks-key-alias keyboard --ks-pass pass:android --key-pass pass:android --out "$APK" "$WORK/aligned.apk"
-"$BT/apksigner" verify --verbose --print-certs --min-sdk-version 26 --max-sdk-version 35 "$APK"
-"$BT/zipalign" -c -P 16 -v 4 "$APK"
-unzip -tq "$APK"
-"$BT/aapt" dump badging "$APK" > "$OUT/badging.txt"
-sed -n '1,10p' "$OUT/badging.txt"
-if command -v adb >/dev/null && adb get-state 2>/dev/null | grep -qx device; then
-  adb install -r "$APK"
-else
-  echo "No connected Android device: install validation outstanding."
-fi
-sha256sum "$APK"
-echo "Static verification complete: $APK"
-echo "Install and test on Android before claiming runtime verification."
-,n,re.I):continue
+        if re.match(r'^META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))$',n,re.I):continue
         data=patched.read(n) if n=='classes3.dex' else original.read(n)
         i=copy.copy(info); i.extra=b''
         if n=='resources.arsc' or n.startswith('lib/') and n.endswith('.so'):
@@ -77,12 +56,13 @@ mkdir -p "$(dirname "$KEYSTORE")"
 if [[ ! -f "$KEYSTORE" ]]; then
   keytool -genkeypair -keystore "$KEYSTORE" -storepass android -keypass android -alias keyboard -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Dev Keyboard Test"
 fi
-APK="$OUT/dev-keyboard-upgraded.apk"
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias keyboard --ks-pass pass:android --key-pass pass:android --out "$APK" "$WORK/aligned.apk"
+APK="$OUT/dev-keyboard-rebuild-v2.apk"
+"$BT/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --ks "$KEYSTORE" --ks-key-alias keyboard --ks-pass pass:android --key-pass pass:android --out "$APK" "$WORK/aligned.apk"
 "$BT/apksigner" verify --verbose --print-certs "$APK"
 "$BT/zipalign" -c -P 16 -v 4 "$APK"
 unzip -tq "$APK"
-"$BT/aapt" dump badging "$APK" | head -30
+"$BT/aapt" dump badging "$APK" > "$OUT/badging.txt"
+sed -n '1,10p' "$OUT/badging.txt"
 sha256sum "$APK"
 echo "Static verification complete: $APK"
 echo "Install and test on Android before claiming runtime verification."
