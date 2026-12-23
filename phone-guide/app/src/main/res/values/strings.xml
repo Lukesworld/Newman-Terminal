@@ -1,0 +1,3 @@
+<resources>
+    <string name="description">Only on Start, Guide reads Settings and sends strips of approved navigation labels to Codex via Termux. It can open selected pages and scroll. Stop with the floating button. Disable access here at any time.</string>
+</resources>

@@ -1,0 +1,8 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.newman.guide'
+    compileSdk 35
+    defaultConfig { applicationId 'io.newman.guide'; minSdk 34; targetSdk 35; versionCode 2; versionName '1.1' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { debug { minifyEnabled false } }
+}
