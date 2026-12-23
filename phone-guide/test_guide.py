@@ -40,3 +40,11 @@ class Tests(unittest.TestCase):
             send('Bearer test','Battery',200)
             send('Bearer test','Battery',409)
             self.assertEqual(choose.call_count,1)
+
+    def test_cli_prompt_precedes_variadic_images(self):
+        def fake(command,**options):
+            self.assertLess(command.index(next(arg for arg in command if 'classify' in arg)), command.index('--image'))
+            self.assertEqual(command[-1],'menu.png')
+            (options['cwd']/'answer.json').write_text('{"action":"open"}')
+        with patch('guide.subprocess.run',side_effect=fake):
+            self.assertEqual(guide.choose(self.png(640,100),'Battery'),'open')

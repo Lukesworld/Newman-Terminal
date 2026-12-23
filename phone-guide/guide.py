@@ -27,7 +27,7 @@ def choose(data, goal):
                   'If only other Settings labels appear choose scroll. If unclear choose stop.')
         command=['codex','exec','--ephemeral','--ignore-user-config','--skip-git-repo-check',
                  '--sandbox','read-only','--output-schema','schema.json','--output-last-message','answer.json',
-                 '--image','menu.png',prompt]
+                 prompt,'--image','menu.png']
         subprocess.run(command,cwd=d,timeout=45,check=True,stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         return json.loads((d/'answer.json').read_text())['action']
@@ -35,7 +35,7 @@ def choose(data, goal):
 def speak(message):
     print(message,flush=True)
     try:
-        subprocess.Popen(['termux-tts-speak','-s','MUSIC',message],
+        subprocess.Popen(['timeout','15','termux-tts-speak','-s','MUSIC',message],
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except OSError: pass
 

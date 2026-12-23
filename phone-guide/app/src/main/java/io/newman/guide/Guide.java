@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 
 public final class Guide extends AccessibilityService {
     static final String[] GOALS={"Battery","Display","Apps","Security & privacy"};
-    static final String[] PAGES={Settings.ACTION_BATTERY_SAVER_SETTINGS,Settings.ACTION_DISPLAY_SETTINGS,
+    static final String[] PAGES={"android.intent.action.POWER_USAGE_SUMMARY",Settings.ACTION_DISPLAY_SETTINGS,
         Settings.ACTION_APPLICATION_SETTINGS,Settings.ACTION_SECURITY_SETTINGS};
     static final String SETTINGS="com.android.settings";
     static Guide instance;
@@ -101,7 +101,7 @@ public final class Guide extends AccessibilityService {
     }
     boolean scroll(AccessibilityNodeInfo n,int depth){
         if(n==null||depth>24)return false;
-        if(n.isVisibleToUser()&&n.isScrollable()&&n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true;
+        if(n.isVisibleToUser()&&n.isScrollable()&&!n.isEditable()&&n.getRangeInfo()==null&&n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true;
         for(int i=0;i<n.getChildCount();i++)if(scroll(n.getChild(i),depth+1))return true;
         return false;
     }
@@ -114,7 +114,7 @@ public final class Guide extends AccessibilityService {
         int window=r.getWindowId();
         Map<String,Rect> found=options(r);
         cancel.setText("STOP   •   "+steps+"/6");
-        if(found.isEmpty()){advance(id,window,found,"scroll");return;}
+        if(found.isEmpty()){stop("No recognized English navigation labels");return;}
         takeScreenshotOfWindow(window,getMainExecutor(),new TakeScreenshotCallback(){
             public void onFailure(int error){if(live(id))stop("Snapshot unavailable ("+error+")");}
             public void onSuccess(ScreenshotResult result){
@@ -178,10 +178,17 @@ public final class Guide extends AccessibilityService {
             else stop("No more Settings rows");
         }else if("open".equals(answer)&&found.containsKey(goal)){
             int index=Arrays.asList(GOALS).indexOf(goal);
-            String action=index==0?"android.intent.action.POWER_USAGE_SUMMARY":PAGES[index];
+            String action=PAGES[index];
             try{
                 startActivity(new Intent(action).setPackage(SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                stop("Requested "+goal+". Review it yourself.");
+                handler.postDelayed(()->{
+                    if(!live(id))return;
+                    AccessibilityNodeInfo page=root();
+                    boolean changed=page!=null && (page.getWindowId()!=window || !options(page).equals(found));
+                    String title=index==0?"Battery":index==2?"Apps":goal;
+                    boolean matched=changed && !page.findAccessibilityNodeInfosByText(title).isEmpty();
+                    stop(matched?"Found "+title+". Review the page.":"Could not verify the destination. Please check.");
+                },1400);
             }catch(ActivityNotFoundException e){stop("Destination unavailable");}
         }else stop("error".equals(answer)?"Check Termux and your session code":"Guide stopped");
     }
