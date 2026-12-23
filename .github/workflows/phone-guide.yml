@@ -1,0 +1,73 @@
+name: Phone Guide verification
+on:
+  push:
+    branches: [codex/phone-guide]
+    paths: ['phone-guide/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phone-guide-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cd phone-guide && python3 -m unittest -v
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - run: gradle -p phone-guide --no-daemon :app:assembleDebug :app:lintDebug
+      - run: |
+          cp phone-guide/app/build/outputs/apk/debug/app-debug.apk Guide.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Guide.apk
+          sha256sum Guide.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Guide-debug
+          retention-days: 2
+          path: |
+            Guide.apk
+            SHA256SUMS
+  emulator:
+    needs: [bridge, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Guide-debug
+      - run: sha256sum -c SHA256SUMS && sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install --no-incremental Guide.apk
+            adb shell am start -W -n io.newman.guide/.MainActivity
+            adb shell pidof io.newman.guide
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb shell cat /sdcard/ui.xml | grep -F "Newman Guide"
+            adb shell am force-stop io.newman.guide
